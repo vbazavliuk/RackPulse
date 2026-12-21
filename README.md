@@ -42,7 +42,11 @@
 - **Dual-Click macOS Menu Bar**: Left-click opens a live mini-widget popover; right-click opens a native context menu (Open, Settings, Refresh, **Launch at Login**, Quit). Optional — disable in Settings if you only want Desktop widgets.
 - **Threshold Alerts & JSON Backup**: Local notifications when CPU / RAM / Disk / Temperature exceed your thresholds (or when a server goes offline), plus one-click Export / Import of all server profiles & presets.
 - **Clean Dock**: Hides from Dock and `⌘Tab` when closed (`LSUIElement`), appearing only when the main window or Settings Studio is open.
-- **Split-View Settings Studio**: Scrollable settings on the left, fixed live Small/Medium/Large widget preview on the right before you hit **Apply**.
+- **Split Settings Studio (Widget | App)**: Dedicated **Widget** tab (presets, style, theme, metrics, live Small/Medium/Large preview) and **App** tab (**Quick Actions**, language, refresh interval, units, alerts, Menu Bar, JSON backup).
+- **Background & Power-Transition Auto-Refresh**: Background polling keeps metrics fresh even when the main window is closed (`LSUIElement` / Menu Bar mode). After **Wake-on-LAN**, **Reboot**, or **Shutdown**, the app automatically switches to fast **5s** polling (90–120s window) and the widget timeline refreshes every **10s** until the expected state is reached.
+- **App-Only Quick Actions & Custom SSH Commands**: Configurable inside **Settings → App**: **SSH Terminal** (native `ssh://`), **Copy IP**, **Copy MAC**, **Open Web UI**, **Restart Agent**, **Docker Status**, **Error Logs**, **Disk Cleanup**, **Check Updates**, plus unlimited **custom SSH buttons**. Never clutters your widgets.
+- **Always-Visible App Controls**: Inside the app and Menu Bar, **Refresh**, **Ping**, and **Wake Server** (when offline with MAC) are always visible — independent of widget button toggles — while **Reboot** and **Shutdown** are hidden only for `read-only` servers.
+- **Per-Server Connection Fields**: Editable **SSH User**, **Web UI URL**, and **MAC Address** directly in the server's **Connection** card.
 - **4 Languages**: `English`, `Русский`, `Українська`, `Deutsch`.
 
 ### Safe Power Controls & Offline Wake-on-LAN
