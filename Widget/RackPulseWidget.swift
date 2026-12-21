@@ -102,9 +102,15 @@ struct RackPulseTimelineProvider: AppIntentTimelineProvider {
             await withTaskGroup(of: (UUID, ServerMetrics, [HistoryPoint]).self) { group in
                 for server in targets {
                     let secret = try? secrets.load(for: server.id)
+                    let previous = cache[server.id]
                     group.addTask {
                         do {
-                            let m = try await router.fetchMetrics(for: server, secret: secret)
+                            var m = try await router.fetchMetrics(for: server, secret: secret)
+                            // Preserve last Ping/Internet test result so timeline refresh never wipes it
+                            if m.internetOnline == nil {
+                                m.internetOnline = previous?.internetOnline
+                                m.internetLatencyMs = previous?.internetLatencyMs
+                            }
                             let h = await router.fetchHistory(for: server, secret: secret, window: .h1, maxPoints: 30)
                             return (server.id, m, h)
                         } catch {

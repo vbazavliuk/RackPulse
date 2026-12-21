@@ -114,9 +114,14 @@ final class ServerViewModel {
             for server in servers {
                 let secret = try? secrets.load(for: server.id)
                 let router = self.router
+                let previous = self.metricsByID[server.id]
                 group.addTask {
                     do {
-                        let m = try await router.fetchMetrics(for: server, secret: secret)
+                        var m = try await router.fetchMetrics(for: server, secret: secret)
+                        if m.internetOnline == nil {
+                            m.internetOnline = previous?.internetOnline
+                            m.internetLatencyMs = previous?.internetLatencyMs
+                        }
                         let hist = await router.fetchHistory(for: server, secret: secret, window: .h1, maxPoints: 90)
                         return (server.id, m, hist)
                     } catch {
