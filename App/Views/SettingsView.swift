@@ -737,7 +737,14 @@ private struct SettingsWidgetPreviewCard: View {
                 Spacer()
                 Text("\(Int(pct.rounded()))%").font(.system(size: 9).monospacedDigit())
             }
-            ProgressView(value: min(max(pct, 0), 100), total: 100).tint(sev(pct))
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.14))
+                    Capsule().fill(sev(pct))
+                        .frame(width: max(6, geo.size.width * CGFloat(min(max(pct, 0), 100) / 100)))
+                }
+            }
+            .frame(height: 5)
         }
     }
 

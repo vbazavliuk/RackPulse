@@ -17,8 +17,10 @@ struct MetricBarRow: View {
     let percent: Double
     let detail: String
     let compact: Bool
+    var tintColor: Color? = nil
 
     var body: some View {
+        let fill = tintColor ?? WidgetColors.severity(percent)
         VStack(alignment: .leading, spacing: compact ? 2 : 3) {
             HStack {
                 Text(label)
@@ -35,7 +37,7 @@ struct MetricBarRow: View {
                     Capsule()
                         .fill(Color.primary.opacity(0.12))
                     Capsule()
-                        .fill(WidgetColors.severity(percent))
+                        .fill(fill)
                         .frame(width: max(6, geo.size.width * CGFloat(min(max(percent, 0), 100) / 100)))
                         .widgetAccentable()
                 }
@@ -50,9 +52,11 @@ struct MetricRingView: View {
     let percent: Double
     let subtitle: String?
     let size: CGFloat
+    var tintColor: Color? = nil
 
     var body: some View {
         let lineW: CGFloat = size > 52 ? 5.5 : 4.0
+        let fill = tintColor ?? WidgetColors.severity(percent)
         VStack(spacing: 2) {
             ZStack {
                 Circle()
@@ -62,7 +66,7 @@ struct MetricRingView: View {
                     .inset(by: lineW / 2)
                     .trim(from: 0, to: CGFloat(min(max(percent, 0), 100) / 100))
                     .stroke(
-                        WidgetColors.severity(percent),
+                        fill,
                         style: StrokeStyle(lineWidth: lineW, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))

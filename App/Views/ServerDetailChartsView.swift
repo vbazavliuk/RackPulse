@@ -103,17 +103,27 @@ struct ServerChartsSection: View {
 
             Chart {
                 ForEach(points) { pt in
-                    AreaMark(x: .value("Time", pt.timestamp), y: .value("CPU", pt.cpuPercent), series: .value("Metric", "CPU"))
-                        .foregroundStyle(LinearGradient(colors: [Color.cyan.opacity(0.22), Color.cyan.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.monotone)
+                    AreaMark(
+                        x: .value("Time", pt.timestamp),
+                        y: .value("CPU", pt.cpuPercent),
+                        series: .value("Metric", "CPU"),
+                        stacking: .unstacked
+                    )
+                    .foregroundStyle(LinearGradient(colors: [Color.cyan.opacity(0.24), Color.cyan.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.monotone)
                     LineMark(x: .value("Time", pt.timestamp), y: .value("CPU", pt.cpuPercent), series: .value("Metric", "CPU"))
                         .foregroundStyle(.cyan)
                         .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                         .interpolationMethod(.monotone)
 
-                    AreaMark(x: .value("Time", pt.timestamp), y: .value("RAM", pt.ramPercent), series: .value("Metric", "RAM"))
-                        .foregroundStyle(LinearGradient(colors: [Color.purple.opacity(0.16), Color.purple.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.monotone)
+                    AreaMark(
+                        x: .value("Time", pt.timestamp),
+                        y: .value("RAM", pt.ramPercent),
+                        series: .value("Metric", "RAM"),
+                        stacking: .unstacked
+                    )
+                    .foregroundStyle(LinearGradient(colors: [Color.purple.opacity(0.14), Color.purple.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.monotone)
                     LineMark(x: .value("Time", pt.timestamp), y: .value("RAM", pt.ramPercent), series: .value("Metric", "RAM"))
                         .foregroundStyle(.purple)
                         .lineStyle(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))

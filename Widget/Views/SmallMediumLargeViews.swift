@@ -81,7 +81,8 @@ struct DynamicWidgetBodyView: View {
                         label: metricTitle(metric),
                         percent: pct,
                         detail: barDetail(metric),
-                        compact: family == .systemSmall || !expandedLayout
+                        compact: family == .systemSmall || !expandedLayout,
+                        tintColor: metricColor(metric)
                     )
                 } else {
                     HStack {
@@ -138,7 +139,8 @@ struct DynamicWidgetBodyView: View {
                                 label: metricTitle(metric),
                                 percent: percentValue(metric) ?? 0,
                                 subtitle: showRingSubtitles ? secondaryValue(metric) : nil,
-                                size: ringSize
+                                size: ringSize,
+                                tintColor: metricColor(metric)
                             )
                         }
                     }
@@ -448,26 +450,37 @@ struct SingleServerWidgetView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                     .clipped()
                 } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L10n.t(.offline, lang: lang))
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.red)
-                        Text(metrics.errorMessage ?? "")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                    // Full-widget Offline + Wake-on-LAN card
+                    VStack(spacing: 8) {
+                        Spacer(minLength: 0)
                         if let mac = server.macAddress, !mac.isEmpty {
                             Button(intent: WakeServerIntent(serverID: server.id)) {
-                                Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
-                                    .font(.caption2.bold())
-                                    .frame(maxWidth: .infinity)
+                                VStack(spacing: 6) {
+                                    Image(systemName: "bolt.circle.fill")
+                                        .font(.system(size: family == .systemSmall ? 26 : 30))
+                                    Text(L10n.t(.wakeServer, lang: lang))
+                                        .font((family == .systemSmall ? Font.caption : Font.subheadline).weight(.bold))
+                                    Text(L10n.t(.offline, lang: lang))
+                                        .font(.caption2)
+                                        .opacity(0.85)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .padding(10)
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.green)
-                            .controlSize(.mini)
+                        } else {
+                            Text(L10n.t(.offline, lang: lang))
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.red)
+                            Text(metrics.errorMessage ?? "")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
+                        Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
                 if showsBottom && !controls.isArmed {

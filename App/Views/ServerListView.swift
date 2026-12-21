@@ -312,53 +312,53 @@ struct ServerDetailView: View {
     }
 
     private var powerCard: some View {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Spacer(minLength: 0)
-                if let mac = server.macAddress, !mac.isEmpty {
+                if metrics?.isOnline == false, let mac = server.macAddress, !mac.isEmpty {
                     Button {
                         viewModel.wakeServer(server)
                     } label: {
                         Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
                             .font(.subheadline.weight(.semibold))
-                            .frame(minWidth: 115)
-                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.green)
-                }
+                } else {
+                    Button {
+                        Task { await viewModel.runPingTest(on: server) }
+                    } label: {
+                        Label(L10n.t(.pingTest, lang: lang), systemImage: "antenna.radiowaves.left.and.right")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 130)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.teal)
 
-                Button {
-                    Task { await viewModel.runPingTest(on: server) }
-                } label: {
-                    Label(L10n.t(.pingTest, lang: lang), systemImage: "antenna.radiowaves.left.and.right")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 115)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.teal)
+                    Button {
+                        viewModel.pendingPowerConfirm = (server, .reboot)
+                    } label: {
+                        Label(L10n.t(.reboot, lang: lang), systemImage: "arrow.clockwise.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 130)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
 
-                Button {
-                    viewModel.pendingPowerConfirm = (server, .reboot)
-                } label: {
-                    Label(L10n.t(.reboot, lang: lang), systemImage: "arrow.clockwise.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 130)
-                        .padding(.vertical, 6)
+                    Button {
+                        viewModel.pendingPowerConfirm = (server, .shutdown)
+                    } label: {
+                        Label(L10n.t(.shutdown, lang: lang), systemImage: "power.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 130)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-
-                Button {
-                    viewModel.pendingPowerConfirm = (server, .shutdown)
-                } label: {
-                    Label(L10n.t(.shutdown, lang: lang), systemImage: "power.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 130)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
                 Spacer(minLength: 0)
             }
         .padding(14)
