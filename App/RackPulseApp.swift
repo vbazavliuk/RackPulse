@@ -1,6 +1,7 @@
 import Observation
 import RackPulseCore
 import SwiftUI
+import UserNotifications
 import WidgetKit
 
 @MainActor
@@ -139,6 +140,94 @@ final class ServerViewModel {
             }
         }
         WidgetCenter.shared.reloadAllTimelines()
+        #if os(macOS)
+        NotificationCenter.default.post(name: .rackPulseMetricsDidChange, object: nil)
+        #endif
+        evaluateAlerts()
+    }
+
+    private var lastAlertDates: [String: Date] = [:]
+
+    private func evaluateAlerts() {
+        let cfg = settings.thresholds
+        guard cfg.alertsEnabled else { return }
+        let now = Date()
+        let cooldown: TimeInterval = 15 * 60
+
+        for server in servers {
+            guard let m = metricsByID[server.id] else { continue }
+            var alertTitle: String?
+            var alertBody: String?
+            var keySuffix = ""
+
+            if !m.isOnline {
+                keySuffix = "offline"
+                alertTitle = "\(server.name) Offline"
+                alertBody = m.errorMessage ?? "Server is unreachable."
+            } else if let temp = m.cpuTempCelsius, temp >= cfg.criticalTempCelsius {
+                keySuffix = "temp"
+                alertTitle = "\(server.name): High CPU Temp"
+                alertBody = "CPU temperature reached \(MetricsFormatter.formatTemp(temp, fahrenheit: settings.temperatureUnit == .fahrenheit))."
+            } else if m.totalDiskUsagePercent >= cfg.criticalPercent {
+                keySuffix = "disk"
+                alertTitle = "\(server.name): Disk Critical"
+                alertBody = "Disk usage is at \(Int(m.totalDiskUsagePercent.rounded()))%."
+            }
+
+            if let title = alertTitle, let body = alertBody {
+                let key = "\(server.id.uuidString):\(keySuffix)"
+                if let last = lastAlertDates[key], now.timeIntervalSince(last) < cooldown {
+                    continue
+                }
+                lastAlertDates[key] = now
+                let content = UNMutableNotificationContent()
+                content.title = title
+                content.body = body
+                content.sound = .default
+                let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+                UNUserNotificationCenter.current().add(req)
+            }
+        }
+    }
+
+    func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    func wakeServer(_ server: ServerProfile) {
+        guard let mac = server.macAddress, !mac.isEmpty else {
+            statusBanner = "Set a MAC address first to use Wake-on-LAN."
+            return
+        }
+        do {
+            try WakeOnLAN.wake(macAddress: mac)
+            statusBanner = "Wake-on-LAN packet sent to \(server.name) (\(mac))."
+        } catch {
+            statusBanner = error.localizedDescription
+        }
+    }
+
+    func exportBackupData() throws -> Data {
+        let backup = RackPulseBackup(settings: settings, servers: servers)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        enc.dateEncodingStrategy = .iso8601
+        return try enc.encode(backup)
+    }
+
+    func importBackupData(_ data: Data) throws {
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        let backup = try dec.decode(RackPulseBackup.self, from: data)
+        try store.saveSettings(backup.settings)
+        for srv in backup.servers {
+            try store.upsertServer(srv)
+        }
+        reloadFromDisk()
+        WidgetCenter.shared.reloadAllTimelines()
+        #if os(macOS)
+        NotificationCenter.default.post(name: .rackPulseSettingsDidChange, object: nil)
+        #endif
     }
 
     func loadHistory(for server: ServerProfile, window: HistoryWindow) async {
@@ -231,6 +320,7 @@ enum LaunchAtLoginManager {
 
 extension Notification.Name {
     static let rackPulseSettingsDidChange = Notification.Name("dev.rackpulse.settingsDidChange")
+    static let rackPulseMetricsDidChange = Notification.Name("dev.rackpulse.metricsDidChange")
 }
 
 @MainActor
@@ -273,6 +363,12 @@ final class StatusBarController: NSObject {
             name: .rackPulseSettingsDidChange,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(updateTitle),
+            name: .rackPulseMetricsDidChange,
+            object: nil
+        )
         syncVisibility()
     }
 
@@ -282,17 +378,51 @@ final class StatusBarController: NSObject {
                 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
                 if let button = item.button {
                     button.image = NSImage(systemSymbolName: "server.rack", accessibilityDescription: "RackPulse")
+                    button.imagePosition = .imageLeading
                     button.target = self
                     button.action = #selector(handleStatusBarClick(_:))
                     button.sendAction(on: [.leftMouseUp, .rightMouseUp])
                 }
                 statusItem = item
             }
+            updateTitle()
         } else {
             popover.performClose(nil)
             if let item = statusItem {
                 NSStatusBar.system.removeStatusItem(item)
                 statusItem = nil
+            }
+        }
+    }
+
+    @objc func updateTitle() {
+        guard let button = statusItem?.button else { return }
+        let mode = viewModel.settings.menuBarDisplayMode
+        guard mode != .iconOnly,
+              let srv = viewModel.activeServer,
+              let m = viewModel.metricsByID[srv.id],
+              m.isOnline else {
+            button.title = ""
+            return
+        }
+        let useF = viewModel.settings.temperatureUnit == .fahrenheit
+        let useBits = viewModel.settings.networkUnit == .bitsPerSec
+        switch mode {
+        case .iconOnly:
+            button.title = ""
+        case .cpu:
+            button.title = " \(Int(m.cpuUsagePercent.rounded()))%"
+        case .cpuAndTemp:
+            if let t = m.cpuTempCelsius {
+                button.title = " \(Int(m.cpuUsagePercent.rounded()))% · \(MetricsFormatter.formatTemp(t, fahrenheit: useF))"
+            } else {
+                button.title = " \(Int(m.cpuUsagePercent.rounded()))%"
+            }
+        case .network:
+            if let rx = m.netRxBytesPerSec {
+                button.title = " ↓\(MetricsFormatter.formatRate(rx, inBits: useBits))"
+            } else {
+                button.title = ""
             }
         }
     }

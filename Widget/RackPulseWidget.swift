@@ -174,7 +174,22 @@ struct RackPulseWidgetEntryView: View {
                 SingleServerWidgetView(entry: entry, family: family)
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+        .containerBackground(for: .widget) {
+            switch entry.activePreset.theme {
+            case .oledBlack:
+                Color.black
+            case .amberTerminal:
+                Color(red: 0.08, green: 0.07, blue: 0.05)
+            case .obsidianEmerald:
+                LinearGradient(
+                    colors: [Color(red: 0.09, green: 0.11, blue: 0.12), Color(red: 0.06, green: 0.08, blue: 0.09)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            case .appleNative:
+                Color.clear
+            }
+        }
     }
 }
 

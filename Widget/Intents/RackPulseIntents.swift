@@ -237,6 +237,27 @@ public struct CancelPowerArmIntent: AppIntent {
     }
 }
 
+public struct WakeServerIntent: AppIntent {
+    public static let title: LocalizedStringResource = "Wake Server (Wake-on-LAN)"
+
+    @Parameter(title: "Server ID")
+    public var serverID: String
+
+    public init() { self.serverID = "" }
+    public init(serverID: UUID) { self.serverID = serverID.uuidString }
+
+    public func perform() async throws -> some IntentResult {
+        let store = AppGroupStore()
+        if let uuid = UUID(uuidString: serverID),
+           let server = store.loadServers().first(where: { $0.id == uuid }),
+           let mac = server.macAddress, !mac.isEmpty {
+            try? WakeOnLAN.wake(macAddress: mac)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
 // MARK: - In-Widget Server Picker Intents
 
 public struct ToggleServerPickerIntent: AppIntent {

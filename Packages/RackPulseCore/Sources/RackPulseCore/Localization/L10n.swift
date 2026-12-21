@@ -34,6 +34,10 @@ public enum L10nKey: String, Sendable {
     case pingTest, showPing, widgetPreview, netOK, netDown, compactButtons
     case styleNumbers, widgetPresets, newPreset, apply, presetName
     case pingDisplayMode, pingInternetOnly, pingServerOnly, pingBoth
+    case widgetTheme, themeObsidian, themeApple, themeOLED, themeAmber
+    case unitsSection, tempUnit, netUnit, menuBarDisplay, mbIconOnly, mbCPU, mbCPUTemp, mbNet
+    case alertsSection, enableAlerts, warnThreshold, critThreshold, tempThreshold
+    case wakeOnLAN, wakeServer, macAddress, backupSection, exportBackup, importBackup
 }
 
 public enum L10n {
@@ -96,7 +100,16 @@ public enum L10n {
         .styleNumbers: "Numbers", .widgetPresets: "Widget Presets",
         .newPreset: "New Preset", .apply: "Apply", .presetName: "Preset Name",
         .pingDisplayMode: "Ping Display", .pingInternetOnly: "Internet Ping Only",
-        .pingServerOnly: "Server Ping Only", .pingBoth: "Both (Server / Internet)"
+        .pingServerOnly: "Server Ping Only", .pingBoth: "Both (Server / Internet)",
+        .widgetTheme: "Widget Theme", .themeObsidian: "Obsidian Emerald", .themeApple: "Apple Native",
+        .themeOLED: "OLED Black", .themeAmber: "Amber Terminal",
+        .unitsSection: "Units & Formatting", .tempUnit: "Temperature Unit", .netUnit: "Network Unit",
+        .menuBarDisplay: "Menu Bar Display", .mbIconOnly: "Icon Only", .mbCPU: "Icon + CPU %",
+        .mbCPUTemp: "CPU % + Temp", .mbNet: "Network Speed",
+        .alertsSection: "Alerts & Thresholds", .enableAlerts: "macOS Alerts (Offline / High Load)",
+        .warnThreshold: "Warning Level", .critThreshold: "Critical Level", .tempThreshold: "Max CPU Temp",
+        .wakeOnLAN: "Wake-on-LAN", .wakeServer: "Wake Server", .macAddress: "MAC Address",
+        .backupSection: "Backup & Restore", .exportBackup: "Export JSON", .importBackup: "Import JSON"
     ]
 
     private static let ru: [L10nKey: String] = [
@@ -130,7 +143,16 @@ public enum L10n {
         .styleNumbers: "Цифры", .widgetPresets: "Пресеты виджетов",
         .newPreset: "Новый пресет", .apply: "Применить", .presetName: "Название пресета",
         .pingDisplayMode: "Отображение пинга", .pingInternetOnly: "Только интернет сервера",
-        .pingServerOnly: "Только до сервера", .pingBoth: "Оба (Сервер / Интернет)"
+        .pingServerOnly: "Только до сервера", .pingBoth: "Оба (Сервер / Интернет)",
+        .widgetTheme: "Тема виджета", .themeObsidian: "Обсидиан Изумруд", .themeApple: "Apple Нативная",
+        .themeOLED: "OLED Чёрная", .themeAmber: "Терминал Янтарь",
+        .unitsSection: "Единицы измерения", .tempUnit: "Температура", .netUnit: "Скорость сети",
+        .menuBarDisplay: "Текст в верхнем меню", .mbIconOnly: "Только иконка", .mbCPU: "Иконка + CPU %",
+        .mbCPUTemp: "CPU % + Темп.", .mbNet: "Скорость сети",
+        .alertsSection: "Уведомления и пороги", .enableAlerts: "Уведомления macOS (Offline / нагрузка)",
+        .warnThreshold: "Порог жёлтого", .critThreshold: "Порог красного", .tempThreshold: "Макс. темп. CPU",
+        .wakeOnLAN: "Wake-on-LAN", .wakeServer: "Включить сервер", .macAddress: "MAC-адрес",
+        .backupSection: "Резервная копия", .exportBackup: "Экспорт JSON", .importBackup: "Импорт JSON"
     ]
 
     private static let uk: [L10nKey: String] = [
@@ -164,7 +186,16 @@ public enum L10n {
         .styleNumbers: "Цифри", .widgetPresets: "Пресети віджетів",
         .newPreset: "Новий пресет", .apply: "Застосувати", .presetName: "Назва пресета",
         .pingDisplayMode: "Відображення пінгу", .pingInternetOnly: "Лише інтернет сервера",
-        .pingServerOnly: "Лише до сервера", .pingBoth: "Обидва (Сервер / Інтернет)"
+        .pingServerOnly: "Лише до сервера", .pingBoth: "Обидва (Сервер / Інтернет)",
+        .widgetTheme: "Тема віджета", .themeObsidian: "Обсидіан Смарагд", .themeApple: "Apple Нативна",
+        .themeOLED: "OLED Чорна", .themeAmber: "Термінал Бурштин",
+        .unitsSection: "Одиниці виміру", .tempUnit: "Температура", .netUnit: "Швидкість мережі",
+        .menuBarDisplay: "Текст у верхньому меню", .mbIconOnly: "Лише іконка", .mbCPU: "Іконка + CPU %",
+        .mbCPUTemp: "CPU % + Темп.", .mbNet: "Швидкість мережі",
+        .alertsSection: "Сповіщення та пороги", .enableAlerts: "Сповіщення macOS (Офлайн / навантаження)",
+        .warnThreshold: "Поріг жовтого", .critThreshold: "Поріг червоного", .tempThreshold: "Макс. темп. CPU",
+        .wakeOnLAN: "Wake-on-LAN", .wakeServer: "Увімкнути сервер", .macAddress: "MAC-адреса",
+        .backupSection: "Резервна копія", .exportBackup: "Експорт JSON", .importBackup: "Імпорт JSON"
     ]
 
     private static let de: [L10nKey: String] = [
@@ -198,6 +229,15 @@ public enum L10n {
         .styleNumbers: "Zahlen", .widgetPresets: "Widget-Presets",
         .newPreset: "Neues Preset", .apply: "Anwenden", .presetName: "Preset-Name",
         .pingDisplayMode: "Ping-Anzeige", .pingInternetOnly: "Nur Internet-Ping",
-        .pingServerOnly: "Nur Server-Ping", .pingBoth: "Beide (Server / Internet)"
+        .pingServerOnly: "Nur Server-Ping", .pingBoth: "Beide (Server / Internet)",
+        .widgetTheme: "Widget-Theme", .themeObsidian: "Obsidian Smaragd", .themeApple: "Apple Nativ",
+        .themeOLED: "OLED Schwarz", .themeAmber: "Amber Terminal",
+        .unitsSection: "Einheiten", .tempUnit: "Temperatur", .netUnit: "Netzwerk",
+        .menuBarDisplay: "Menüleisten-Anzeige", .mbIconOnly: "Nur Symbol", .mbCPU: "Symbol + CPU %",
+        .mbCPUTemp: "CPU % + Temp.", .mbNet: "Netzwerktempo",
+        .alertsSection: "Warnungen & Schwellen", .enableAlerts: "macOS-Benachrichtigungen",
+        .warnThreshold: "Warnschwelle", .critThreshold: "Kritische Schwelle", .tempThreshold: "Max. CPU-Temp.",
+        .wakeOnLAN: "Wake-on-LAN", .wakeServer: "Server aufwecken", .macAddress: "MAC-Adresse",
+        .backupSection: "Sicherung", .exportBackup: "JSON exportieren", .importBackup: "JSON importieren"
     ]
 }

@@ -133,6 +133,7 @@ struct ServerDetailView: View {
     let server: ServerProfile
     @Bindable var viewModel: ServerViewModel
     @State private var powerPolicy: PowerPolicy
+    @State private var macAddressText: String
     @State private var exportedURI: String?
     @State private var expandedDiskIDs: Set<String> = []
 
@@ -140,6 +141,7 @@ struct ServerDetailView: View {
         self.server = server
         self.viewModel = viewModel
         self._powerPolicy = State(initialValue: server.powerPolicy)
+        self._macAddressText = State(initialValue: server.macAddress ?? "")
     }
 
     private var lang: AppLanguage { viewModel.lang }
@@ -473,6 +475,34 @@ struct ServerDetailView: View {
             infoRow("Host", "\(server.host):\(server.port)")
             infoRow("Backend", server.backend.displayName)
 
+            HStack(spacing: 6) {
+                Text(L10n.t(.macAddress, lang: lang)).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                TextField("AA:BB:CC:DD:EE:FF", text: $macAddressText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption.monospaced())
+                    .frame(maxWidth: 165)
+                    .onSubmit {
+                        var updated = server
+                        updated.macAddress = macAddressText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        try? viewModel.saveServer(updated, secret: nil)
+                    }
+                if !macAddressText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button {
+                        var updated = server
+                        updated.macAddress = macAddressText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        try? viewModel.saveServer(updated, secret: nil)
+                        viewModel.wakeServer(updated)
+                    } label: {
+                        Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
+                            .font(.caption2.bold())
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .controlSize(.mini)
+                }
+            }
+
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 if viewModel.servers.count > 1 {
@@ -526,7 +556,7 @@ struct ServerDetailView: View {
     }
 
     private func severityColor(_ percent: Double) -> Color {
-        switch MetricSeverity.from(percent: percent) {
+        switch viewModel.settings.thresholds.severity(for: percent) {
         case .normal: return .green
         case .warning: return .orange
         case .critical: return .red

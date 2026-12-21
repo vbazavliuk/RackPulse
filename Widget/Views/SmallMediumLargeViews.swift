@@ -8,10 +8,11 @@ struct DynamicWidgetBodyView: View {
     let metrics: ServerMetrics
     let history: [HistoryPoint]
     let preset: WidgetPreset
-    let lang: AppLanguage
+    let settings: AppSettings
     let family: WidgetFamily
     let expandedLayout: Bool
 
+    private var lang: AppLanguage { settings.language }
     private var active: [WidgetMetricOption] { preset.orderedMetrics }
 
     private var maxItems: Int {
@@ -224,23 +225,22 @@ struct DynamicWidgetBodyView: View {
     }
 
     private func primaryValue(_ m: WidgetMetricOption) -> String {
+        let useF = settings.temperatureUnit == .fahrenheit
+        let useBits = settings.networkUnit == .bitsPerSec
         switch m {
         case .cpu: return String(format: "%.0f%%", metrics.cpuUsagePercent)
         case .ram: return String(format: "%.0f%%", metrics.ramUsagePercent)
         case .disk: return String(format: "%.0f%%", metrics.diskStats(forMount: preset.selectedDiskMount).percent)
-        case .temp: return metrics.cpuTempCelsius.map { String(format: "%.0f°C", $0) } ?? "—"
+        case .temp: return metrics.cpuTempCelsius.map { MetricsFormatter.formatTemp($0, fahrenheit: useF) } ?? "—"
         case .network:
             if let rx = metrics.netRxBytesPerSec, let tx = metrics.netTxBytesPerSec {
-                return "↓\(MetricsFormatter.formatRate(rx)) ↑\(MetricsFormatter.formatRate(tx))"
+                return "↓\(MetricsFormatter.formatRate(rx, inBits: useBits)) ↑\(MetricsFormatter.formatRate(tx, inBits: useBits))"
             }
             return "—"
         case .load: return metrics.loadAverage?.formatted ?? "—"
         case .uptime: return metrics.uptimeSeconds.map { MetricsFormatter.formatUptime($0) } ?? "—"
         case .latency:
             if let ms = metrics.latencyMs {
-                if let netOK = metrics.internetOnline {
-                    return "\(ms)ms · \(netOK ? "OK" : "!")"
-                }
                 return "\(ms) ms"
             }
             return "—"
@@ -249,7 +249,7 @@ struct DynamicWidgetBodyView: View {
 
     private func secondaryValue(_ m: WidgetMetricOption) -> String? {
         switch m {
-        case .cpu: return metrics.cpuTempCelsius.map { "\(Int($0.rounded()))°C" }
+        case .cpu: return metrics.cpuTempCelsius.map { MetricsFormatter.formatTemp($0, fahrenheit: settings.temperatureUnit == .fahrenheit) }
         case .ram: return "\(MetricsFormatter.formatBytes(metrics.ramUsedBytes))/\(MetricsFormatter.formatBytes(metrics.ramTotalBytes))"
         case .disk:
             let d = metrics.diskStats(forMount: preset.selectedDiskMount)
@@ -274,11 +274,27 @@ struct DynamicWidgetBodyView: View {
         }
     }
 
+    private func severityColor(_ percent: Double) -> Color {
+        if preset.theme == .amberTerminal {
+            return settings.thresholds.severity(for: percent) == .critical ? .red : Color(red: 1.0, green: 0.72, blue: 0.12)
+        }
+        switch settings.thresholds.severity(for: percent) {
+        case .normal: return .green
+        case .warning: return .orange
+        case .critical: return .red
+        }
+    }
+
     private func metricColor(_ m: WidgetMetricOption) -> Color {
+        if preset.theme == .amberTerminal {
+            return m == .temp && (metrics.cpuTempCelsius ?? 0) >= settings.thresholds.criticalTempCelsius
+                ? .red
+                : Color(red: 1.0, green: 0.72, blue: 0.12)
+        }
         if preset.graphicStyle == .sparklines {
             switch m {
-            case .cpu: return Color(red: 0.19, green: 0.84, blue: 0.45) // Emerald
-            case .ram: return Color(red: 0.20, green: 0.80, blue: 0.96) // Cyan
+            case .cpu: return Color(red: 0.19, green: 0.84, blue: 0.45)
+            case .ram: return Color(red: 0.20, green: 0.80, blue: 0.96)
             case .disk: return .orange
             case .temp: return .orange
             case .network: return .teal
@@ -288,10 +304,10 @@ struct DynamicWidgetBodyView: View {
             }
         }
         switch m {
-        case .cpu: return WidgetColors.severity(metrics.cpuUsagePercent)
-        case .ram: return WidgetColors.severity(metrics.ramUsagePercent)
-        case .disk: return WidgetColors.severity(metrics.diskStats(forMount: preset.selectedDiskMount).percent)
-        case .temp: return .orange
+        case .cpu: return severityColor(metrics.cpuUsagePercent)
+        case .ram: return severityColor(metrics.ramUsagePercent)
+        case .disk: return severityColor(metrics.diskStats(forMount: preset.selectedDiskMount).percent)
+        case .temp: return (metrics.cpuTempCelsius ?? 0) >= settings.thresholds.criticalTempCelsius ? .red : .orange
         case .network: return .teal
         case .load: return .indigo
         case .uptime: return .secondary
@@ -389,20 +405,32 @@ struct SingleServerWidgetView: View {
                         metrics: metrics,
                         history: hist,
                         preset: preset,
-                        lang: lang,
+                        settings: entry.settings,
                         family: family,
                         expandedLayout: expandedLayout
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
-                    Text(L10n.t(.offline, lang: lang))
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.red)
-                    Text(metrics.errorMessage ?? "")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L10n.t(.offline, lang: lang))
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.red)
+                        Text(metrics.errorMessage ?? "")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        if let mac = server.macAddress, !mac.isEmpty {
+                            Button(intent: WakeServerIntent(serverID: server.id)) {
+                                Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
+                                    .font(.caption2.bold())
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+                            .controlSize(.mini)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
 
                 if showsBottom {

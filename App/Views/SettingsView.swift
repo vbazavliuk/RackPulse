@@ -1,5 +1,9 @@
 import RackPulseCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+import UniformTypeIdentifiers
+#endif
 
 enum PreviewWidgetSize: String, CaseIterable, Identifiable {
     case small = "S"
@@ -133,7 +137,7 @@ struct SettingsView: View {
                 TextField(L10n.t(.presetName, lang: lang), text: preset.name)
             }
 
-            // Style (Numbers / Bars / Rings / Sparklines)
+            // Style & Theme
             Section(L10n.t(.widgetStyle, lang: lang)) {
                 Picker(L10n.t(.widgetStyle, lang: lang), selection: preset.graphicStyle) {
                     ForEach(WidgetGraphicStyle.allCases) { style in
@@ -141,26 +145,62 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.menu)
+
+                Picker(L10n.t(.widgetTheme, lang: lang), selection: preset.theme) {
+                    ForEach(WidgetTheme.allCases) { theme in
+                        Text(theme.title(lang: lang)).tag(theme)
+                    }
+                }
+                .pickerStyle(.menu)
             }
 
-            // Metrics (ALL metrics work in S / M / L!)
+            // Metrics with ↑ / ↓ custom ordering
             Section(L10n.t(.widgetMetrics, lang: lang)) {
-                ForEach(WidgetMetricOption.allCases) { option in
-                    Toggle(
-                        option.title(lang: lang),
-                        isOn: Binding(
-                            get: { preset.wrappedValue.visibleMetrics.contains(option) },
-                            set: { enabled in
-                                var copy = preset.wrappedValue
-                                if enabled {
-                                    copy.visibleMetrics.insert(option)
-                                } else if copy.visibleMetrics.count > 1 {
-                                    copy.visibleMetrics.remove(option)
+                let order = WidgetPreset.normalizedOrder(preset.wrappedValue.metricOrder)
+                ForEach(Array(order.enumerated()), id: \.element.id) { idx, option in
+                    HStack(spacing: 6) {
+                        Button {
+                            guard idx > 0 else { return }
+                            var copy = preset.wrappedValue
+                            var newOrder = WidgetPreset.normalizedOrder(copy.metricOrder)
+                            newOrder.swapAt(idx, idx - 1)
+                            copy.metricOrder = newOrder
+                            preset.wrappedValue = copy
+                        } label: {
+                            Image(systemName: "chevron.up").font(.caption2)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(idx == 0)
+
+                        Button {
+                            guard idx < order.count - 1 else { return }
+                            var copy = preset.wrappedValue
+                            var newOrder = WidgetPreset.normalizedOrder(copy.metricOrder)
+                            newOrder.swapAt(idx, idx + 1)
+                            copy.metricOrder = newOrder
+                            preset.wrappedValue = copy
+                        } label: {
+                            Image(systemName: "chevron.down").font(.caption2)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(idx == order.count - 1)
+
+                        Toggle(
+                            option.title(lang: lang),
+                            isOn: Binding(
+                                get: { preset.wrappedValue.visibleMetrics.contains(option) },
+                                set: { enabled in
+                                    var copy = preset.wrappedValue
+                                    if enabled {
+                                        copy.visibleMetrics.insert(option)
+                                    } else if copy.visibleMetrics.count > 1 {
+                                        copy.visibleMetrics.remove(option)
+                                    }
+                                    preset.wrappedValue = copy
                                 }
-                                preset.wrappedValue = copy
-                            }
+                            )
                         )
-                    )
+                    }
                 }
             }
 
@@ -195,8 +235,8 @@ struct SettingsView: View {
                 Toggle(L10n.t(.showShutdown, lang: lang), isOn: preset.showShutdownButton)
             }
 
-            // Global Settings
-            Section(L10n.t(.language, lang: lang)) {
+            // Global Settings & Units
+            Section(L10n.t(.unitsSection, lang: lang)) {
                 Picker(L10n.t(.language, lang: lang), selection: $draft.language) {
                     ForEach(AppLanguage.allCases) { item in
                         Text(item.displayName).tag(item)
@@ -207,6 +247,27 @@ struct SettingsView: View {
                         Text(L10n.intervalLabel(minutes: mins, lang: lang)).tag(mins)
                     }
                 }
+                Picker(L10n.t(.tempUnit, lang: lang), selection: $draft.temperatureUnit) {
+                    ForEach(TemperatureUnit.allCases) { u in
+                        Text(u.rawValue).tag(u)
+                    }
+                }
+                Picker(L10n.t(.netUnit, lang: lang), selection: $draft.networkUnit) {
+                    ForEach(NetworkSpeedUnit.allCases) { u in
+                        Text(u.rawValue).tag(u)
+                    }
+                }
+            }
+
+            // Alerts & Thresholds
+            Section(L10n.t(.alertsSection, lang: lang)) {
+                Toggle(L10n.t(.enableAlerts, lang: lang), isOn: $draft.thresholds.alertsEnabled)
+                    .onChange(of: draft.thresholds.alertsEnabled) { _, on in
+                        if on { viewModel.requestNotificationPermission() }
+                    }
+                Stepper("\(L10n.t(.warnThreshold, lang: lang)): \(Int(draft.thresholds.warningPercent))%", value: $draft.thresholds.warningPercent, in: 30...85, step: 5)
+                Stepper("\(L10n.t(.critThreshold, lang: lang)): \(Int(draft.thresholds.criticalPercent))%", value: $draft.thresholds.criticalPercent, in: 50...98, step: 5)
+                Stepper("\(L10n.t(.tempThreshold, lang: lang)): \(Int(draft.thresholds.criticalTempCelsius))°C", value: $draft.thresholds.criticalTempCelsius, in: 50...105, step: 5)
             }
 
             if let active = viewModel.activeServer {
@@ -222,7 +283,44 @@ struct SettingsView: View {
             #if os(macOS)
             Section(L10n.t(.menuBarSection, lang: lang)) {
                 Toggle(L10n.t(.showMenuBar, lang: lang), isOn: $draft.showMenuBarExtra)
+                if draft.showMenuBarExtra {
+                    Picker(L10n.t(.menuBarDisplay, lang: lang), selection: $draft.menuBarDisplayMode) {
+                        ForEach(MenuBarDisplayMode.allCases) { m in
+                            Text(m.title(lang: lang)).tag(m)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
                 Toggle(L10n.t(.launchAtLogin, lang: lang), isOn: $launchAtLogin)
+            }
+
+            Section(L10n.t(.backupSection, lang: lang)) {
+                HStack(spacing: 10) {
+                    Button(L10n.t(.exportBackup, lang: lang), systemImage: "square.and.arrow.up") {
+                        let panel = NSSavePanel()
+                        panel.allowedContentTypes = [.json]
+                        panel.nameFieldStringValue = "rackpulse-backup.json"
+                        if panel.runModal() == .OK, let url = panel.url,
+                           let data = try? viewModel.exportBackupData() {
+                            try? data.write(to: url, options: [.atomic])
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button(L10n.t(.importBackup, lang: lang), systemImage: "square.and.arrow.down") {
+                        let panel = NSOpenPanel()
+                        panel.allowedContentTypes = [.json]
+                        if panel.runModal() == .OK, let url = panel.url,
+                           let data = try? Data(contentsOf: url) {
+                            try? viewModel.importBackupData(data)
+                            draft = viewModel.settings
+                            selectedPresetID = draft.defaultPreset.id
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
             }
             #endif
         }

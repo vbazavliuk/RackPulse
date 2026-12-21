@@ -18,6 +18,54 @@ public enum WidgetGraphicStyle: String, Codable, CaseIterable, Identifiable, Sen
     }
 }
 
+public enum WidgetTheme: String, Codable, CaseIterable, Identifiable, Sendable {
+    case obsidianEmerald
+    case appleNative
+    case oledBlack
+    case amberTerminal
+
+    public var id: String { rawValue }
+
+    public func title(lang: AppLanguage) -> String {
+        switch self {
+        case .obsidianEmerald: return L10n.t(.themeObsidian, lang: lang)
+        case .appleNative: return L10n.t(.themeApple, lang: lang)
+        case .oledBlack: return L10n.t(.themeOLED, lang: lang)
+        case .amberTerminal: return L10n.t(.themeAmber, lang: lang)
+        }
+    }
+}
+
+public enum TemperatureUnit: String, Codable, CaseIterable, Identifiable, Sendable {
+    case celsius = "°C"
+    case fahrenheit = "°F"
+    public var id: String { rawValue }
+}
+
+public enum NetworkSpeedUnit: String, Codable, CaseIterable, Identifiable, Sendable {
+    case bytesPerSec = "MB/s"
+    case bitsPerSec = "Mbps"
+    public var id: String { rawValue }
+}
+
+public enum MenuBarDisplayMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case iconOnly
+    case cpu
+    case cpuAndTemp
+    case network
+
+    public var id: String { rawValue }
+
+    public func title(lang: AppLanguage) -> String {
+        switch self {
+        case .iconOnly: return L10n.t(.mbIconOnly, lang: lang)
+        case .cpu: return L10n.t(.mbCPU, lang: lang)
+        case .cpuAndTemp: return L10n.t(.mbCPUTemp, lang: lang)
+        case .network: return L10n.t(.mbNet, lang: lang)
+        }
+    }
+}
+
 public enum WidgetMetricOption: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case cpu
     case ram
@@ -60,11 +108,38 @@ public enum PingDisplayMode: String, Codable, CaseIterable, Identifiable, Sendab
     }
 }
 
+public struct AlertThresholds: Codable, Equatable, Hashable, Sendable {
+    public var alertsEnabled: Bool
+    public var warningPercent: Double
+    public var criticalPercent: Double
+    public var criticalTempCelsius: Double
+
+    public init(
+        alertsEnabled: Bool = false,
+        warningPercent: Double = 60,
+        criticalPercent: Double = 85,
+        criticalTempCelsius: Double = 75
+    ) {
+        self.alertsEnabled = alertsEnabled
+        self.warningPercent = warningPercent
+        self.criticalPercent = criticalPercent
+        self.criticalTempCelsius = criticalTempCelsius
+    }
+
+    public func severity(for percent: Double) -> MetricSeverity {
+        if percent >= criticalPercent { return .critical }
+        if percent >= warningPercent { return .warning }
+        return .normal
+    }
+}
+
 public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
     public var graphicStyle: WidgetGraphicStyle
+    public var theme: WidgetTheme
     public var visibleMetrics: Set<WidgetMetricOption>
+    public var metricOrder: [WidgetMetricOption]
     public var selectedDiskMount: String?
     public var showRefreshButton: Bool
     public var showPingButton: Bool
@@ -77,7 +152,9 @@ public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable
         id: UUID = UUID(),
         name: String = "Default",
         graphicStyle: WidgetGraphicStyle = .bars,
+        theme: WidgetTheme = .obsidianEmerald,
         visibleMetrics: Set<WidgetMetricOption> = Set(WidgetMetricOption.allCases),
+        metricOrder: [WidgetMetricOption] = WidgetMetricOption.allCases,
         selectedDiskMount: String? = nil,
         showRefreshButton: Bool = true,
         showPingButton: Bool = true,
@@ -89,7 +166,9 @@ public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable
         self.id = id
         self.name = name
         self.graphicStyle = graphicStyle
+        self.theme = theme
         self.visibleMetrics = visibleMetrics
+        self.metricOrder = Self.normalizedOrder(metricOrder)
         self.selectedDiskMount = selectedDiskMount
         self.showRefreshButton = showRefreshButton
         self.showPingButton = showPingButton
@@ -104,7 +183,10 @@ public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Default"
         graphicStyle = try c.decodeIfPresent(WidgetGraphicStyle.self, forKey: .graphicStyle) ?? .bars
+        theme = try c.decodeIfPresent(WidgetTheme.self, forKey: .theme) ?? .obsidianEmerald
         visibleMetrics = try c.decodeIfPresent(Set<WidgetMetricOption>.self, forKey: .visibleMetrics) ?? Set(WidgetMetricOption.allCases)
+        let savedOrder = try c.decodeIfPresent([WidgetMetricOption].self, forKey: .metricOrder) ?? WidgetMetricOption.allCases
+        metricOrder = Self.normalizedOrder(savedOrder)
         selectedDiskMount = try c.decodeIfPresent(String.self, forKey: .selectedDiskMount)
         showRefreshButton = try c.decodeIfPresent(Bool.self, forKey: .showRefreshButton) ?? true
         showPingButton = try c.decodeIfPresent(Bool.self, forKey: .showPingButton) ?? true
@@ -114,13 +196,34 @@ public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable
         compactCornerButtons = try c.decodeIfPresent(Bool.self, forKey: .compactCornerButtons) ?? false
     }
 
+    public static func normalizedOrder(_ order: [WidgetMetricOption]) -> [WidgetMetricOption] {
+        var result: [WidgetMetricOption] = []
+        for m in order where !result.contains(m) { result.append(m) }
+        for m in WidgetMetricOption.allCases where !result.contains(m) { result.append(m) }
+        return result
+    }
+
     public func shows(_ metric: WidgetMetricOption) -> Bool {
         visibleMetrics.contains(metric)
     }
 
-    /// Ordered active metrics so Small/Medium/Large always render any chosen subset consistently.
+    /// Ordered active metrics respecting user's custom `metricOrder`.
     public var orderedMetrics: [WidgetMetricOption] {
-        WidgetMetricOption.allCases.filter { visibleMetrics.contains($0) }
+        Self.normalizedOrder(metricOrder).filter { visibleMetrics.contains($0) }
+    }
+}
+
+public struct RackPulseBackup: Codable, Sendable {
+    public var version: Int
+    public var exportedAt: Date
+    public var settings: AppSettings
+    public var servers: [ServerProfile]
+
+    public init(version: Int = 1, exportedAt: Date = Date(), settings: AppSettings, servers: [ServerProfile]) {
+        self.version = version
+        self.exportedAt = exportedAt
+        self.settings = settings
+        self.servers = servers
     }
 }
 
@@ -129,6 +232,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public var language: AppLanguage
     public var refreshIntervalMinutes: Int
+    public var temperatureUnit: TemperatureUnit
+    public var networkUnit: NetworkSpeedUnit
+    public var menuBarDisplayMode: MenuBarDisplayMode
+    public var thresholds: AlertThresholds
     public var showRefreshButton: Bool
     public var showPingButton: Bool
     public var showRebootButton: Bool
@@ -145,6 +252,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init(
         language: AppLanguage = .ru,
         refreshIntervalMinutes: Int = 5,
+        temperatureUnit: TemperatureUnit = .celsius,
+        networkUnit: NetworkSpeedUnit = .bytesPerSec,
+        menuBarDisplayMode: MenuBarDisplayMode = .iconOnly,
+        thresholds: AlertThresholds = AlertThresholds(),
         showRefreshButton: Bool = true,
         showPingButton: Bool = true,
         showRebootButton: Bool = true,
@@ -160,6 +271,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     ) {
         self.language = language
         self.refreshIntervalMinutes = refreshIntervalMinutes
+        self.temperatureUnit = temperatureUnit
+        self.networkUnit = networkUnit
+        self.menuBarDisplayMode = menuBarDisplayMode
+        self.thresholds = thresholds
         self.showRefreshButton = showRefreshButton
         self.showPingButton = showPingButton
         self.showRebootButton = showRebootButton
@@ -189,6 +304,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .ru
         refreshIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 5
+        temperatureUnit = try c.decodeIfPresent(TemperatureUnit.self, forKey: .temperatureUnit) ?? .celsius
+        networkUnit = try c.decodeIfPresent(NetworkSpeedUnit.self, forKey: .networkUnit) ?? .bytesPerSec
+        menuBarDisplayMode = try c.decodeIfPresent(MenuBarDisplayMode.self, forKey: .menuBarDisplayMode) ?? .iconOnly
+        thresholds = try c.decodeIfPresent(AlertThresholds.self, forKey: .thresholds) ?? AlertThresholds()
         showRefreshButton = try c.decodeIfPresent(Bool.self, forKey: .showRefreshButton) ?? true
         showPingButton = try c.decodeIfPresent(Bool.self, forKey: .showPingButton) ?? true
         showRebootButton = try c.decodeIfPresent(Bool.self, forKey: .showRebootButton) ?? true
@@ -238,7 +357,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         defaultPreset.shows(metric)
     }
 
-    /// Keeps legacy top-level fields synced with the active preset.
     public mutating func syncTopLevelFromActivePreset() {
         let p = defaultPreset
         graphicStyle = p.graphicStyle

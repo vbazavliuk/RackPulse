@@ -98,6 +98,7 @@ public struct ServerProfile: Codable, Equatable, Hashable, Identifiable, Sendabl
     public var externalSystemID: String?
     public var powerPolicy: PowerPolicy
     public var sshFallback: SSHFallbackConfig?
+    public var macAddress: String?
     public var createdAt: Date
 
     public init(
@@ -111,6 +112,7 @@ public struct ServerProfile: Codable, Equatable, Hashable, Identifiable, Sendabl
         externalSystemID: String? = nil,
         powerPolicy: PowerPolicy = .twoStepWidget,
         sshFallback: SSHFallbackConfig? = nil,
+        macAddress: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -123,6 +125,7 @@ public struct ServerProfile: Codable, Equatable, Hashable, Identifiable, Sendabl
         self.externalSystemID = externalSystemID
         self.powerPolicy = powerPolicy
         self.sshFallback = sshFallback
+        self.macAddress = macAddress
         self.createdAt = createdAt
     }
 
@@ -478,7 +481,15 @@ public enum MetricsFormatter {
         return String(format: "%.0f KB", Double(bytes) / 1024.0)
     }
 
-    public static func formatRate(_ bytesPerSec: UInt64) -> String {
+    public static func formatRate(_ bytesPerSec: UInt64, inBits: Bool = false) -> String {
+        if inBits {
+            let bits = Double(bytesPerSec) * 8.0
+            let mbps = bits / 1_000_000.0
+            if mbps >= 1 {
+                return String(format: "%.1f Mbps", mbps)
+            }
+            return String(format: "%.0f Kbps", bits / 1_000.0)
+        }
         let mb = Double(bytesPerSec) / 1_048_576.0
         if mb >= 1 {
             return String(format: "%.1f MB/s", mb)
@@ -488,6 +499,14 @@ public enum MetricsFormatter {
             return String(format: "%.0f KB/s", kb)
         }
         return "\(bytesPerSec) B/s"
+    }
+
+    public static func formatTemp(_ celsius: Double, fahrenheit: Bool = false) -> String {
+        if fahrenheit {
+            let f = celsius * 9.0 / 5.0 + 32.0
+            return String(format: "%.0f°F", f)
+        }
+        return String(format: "%.0f°C", celsius)
     }
 
     public static func formatUptime(_ seconds: UInt64) -> String {
