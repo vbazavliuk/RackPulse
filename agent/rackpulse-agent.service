@@ -1,0 +1,17 @@
+[Unit]
+Description=RackPulse Lightweight Server Telemetry Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=RACKPULSE_LISTEN=:7311
+Environment=RACKPULSE_TOKEN=CHANGE_ME_TO_64_HEX_CHARS
+# Change to true to enable Reboot/Shutdown endpoints:
+Environment=RACKPULSE_ALLOW_POWER=false
+ExecStart=/usr/local/bin/rackpulse-agent
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

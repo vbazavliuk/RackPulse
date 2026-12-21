@@ -1,0 +1,18 @@
+services:
+  rackpulse-agent:
+    build: .
+    container_name: rackpulse-agent
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    environment:
+      RACKPULSE_LISTEN: ":7311"
+      RACKPULSE_TOKEN: "${RACKPULSE_TOKEN:?Set RACKPULSE_TOKEN in .env}"
+      RACKPULSE_DISK_PATH: "/"
+      # Set to "true" only if you want Reboot/Shutdown API endpoints enabled:
+      RACKPULSE_ALLOW_POWER: "${RACKPULSE_ALLOW_POWER:-false}"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    # Note: Reboot/Shutdown from inside Docker requires host DBus / systemd socket or running bare-metal systemd service.

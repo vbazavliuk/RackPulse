@@ -1,0 +1,346 @@
+import Charts
+import RackPulseCore
+import SwiftUI
+
+struct ServerChartsSection: View {
+    let server: ServerProfile
+    @Bindable var viewModel: ServerViewModel
+    @State private var selectedWindow: HistoryWindow = .m15
+    @State private var hoveredDate: Date?
+
+    private var lang: AppLanguage { viewModel.lang }
+    private var points: [HistoryPoint] { viewModel.historyByID[server.id] ?? [] }
+
+    private var windowDuration: TimeInterval {
+        switch selectedWindow {
+        case .m15: return 15 * 60
+        case .h1: return 60 * 60
+        case .h6: return 6 * 60 * 60
+        case .h24: return 24 * 60 * 60
+        }
+    }
+
+    private var xDomain: ClosedRange<Date> {
+        let end = max(points.last?.timestamp ?? Date(), Date())
+        let start = end.addingTimeInterval(-windowDuration)
+        return start...end
+    }
+
+    private var hoveredPoint: HistoryPoint? {
+        guard let hoveredDate, !points.isEmpty else { return nil }
+        return points.min(by: {
+            abs($0.timestamp.timeIntervalSince(hoveredDate)) < abs($1.timestamp.timeIntervalSince(hoveredDate))
+        })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(L10n.t(.historyCharts, lang: lang), systemImage: "chart.xyaxis.line")
+                    .font(.headline)
+
+                if let pt = hoveredPoint {
+                    Text(pt.timestamp.formatted(date: .omitted, time: .standard))
+                        .font(.caption.monospacedDigit().bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.16), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                }
+
+                Spacer()
+                Picker("", selection: $selectedWindow) {
+                    ForEach(HistoryWindow.allCases) { win in
+                        Text(win.rawValue).tag(win)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 230)
+                .onChange(of: selectedWindow) { _, newWin in
+                    Task { await viewModel.loadHistory(for: server, window: newWin) }
+                }
+            }
+
+            if points.count < 2 {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Collecting telemetry samples every 15s...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 12)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14)], spacing: 14) {
+                    percentChart(
+                        title: L10n.t(.cpu, lang: lang),
+                        color: .blue,
+                        value: \.cpuPercent
+                    )
+                    percentChart(
+                        title: L10n.t(.ram, lang: lang),
+                        color: .purple,
+                        value: \.ramPercent
+                    )
+                    if points.contains(where: { $0.cpuTempCelsius != nil }) {
+                        tempChart()
+                    }
+                    if points.contains(where: { $0.netRxBytesPerSec != nil }) {
+                        networkChart()
+                    }
+                }
+            }
+        }
+        .task(id: server.id) {
+            await viewModel.loadHistory(for: server, window: selectedWindow)
+        }
+    }
+
+    private func percentChart(
+        title: String,
+        color: Color,
+        value: KeyPath<HistoryPoint, Double>
+    ) -> some View {
+        let vals = points.map { $0[keyPath: value] }
+        let avgVal = vals.reduce(0, +) / Double(max(vals.count, 1))
+        let maxVal = vals.max() ?? 0
+        let activeVal = hoveredPoint?[keyPath: value] ?? vals.last ?? 0
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(String(format: "avg %.0f%% · max %.0f%%", avgVal, maxVal))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Text(String(format: "%.1f%%", activeVal))
+                    .font(.subheadline.monospacedDigit().bold())
+                    .foregroundStyle(color)
+            }
+
+            Chart {
+                ForEach(points) { pt in
+                    AreaMark(
+                        x: .value("Time", pt.timestamp),
+                        y: .value(title, pt[keyPath: value])
+                    )
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [color.opacity(0.32), color.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .interpolationMethod(.catmullRom)
+
+                    LineMark(
+                        x: .value("Time", pt.timestamp),
+                        y: .value(title, pt[keyPath: value])
+                    )
+                    .foregroundStyle(color)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+                    .interpolationMethod(.catmullRom)
+                }
+
+                if let pt = hoveredPoint {
+                    RuleMark(x: .value("Selected", pt.timestamp))
+                        .foregroundStyle(color.opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    PointMark(
+                        x: .value("Selected", pt.timestamp),
+                        y: .value(title, pt[keyPath: value])
+                    )
+                    .foregroundStyle(color)
+                    .symbolSize(42)
+                }
+            }
+            .chartXScale(domain: xDomain)
+            .chartYScale(domain: 0...100)
+            .chartXSelection(value: $hoveredDate)
+            .chartPlotStyle { plot in
+                plot.clipped()
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                        .font(.system(size: 9).monospacedDigit())
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: [0, 50, 100]) { val in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel {
+                        if let n = val.as(Int.self) {
+                            Text("\(n)%").font(.system(size: 9).monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .frame(height: 145)
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func tempChart() -> some View {
+        let valid = points.filter { $0.cpuTempCelsius != nil }
+        let temps = valid.compactMap(\.cpuTempCelsius)
+        let minT = max((temps.min() ?? 20) - 5, 0)
+        let maxT = (temps.max() ?? 70) + 5
+        let activeTemp = hoveredPoint?.cpuTempCelsius ?? temps.last
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.t(.temp, lang: lang)).font(.subheadline.weight(.semibold))
+                Spacer()
+                if let lo = temps.min(), let hi = temps.max() {
+                    Text(String(format: "min %.0f° · max %.0f°", lo, hi))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Text(activeTemp.map { String(format: "%.1f°C", $0) } ?? "—")
+                    .font(.subheadline.monospacedDigit().bold())
+                    .foregroundStyle(.orange)
+            }
+
+            Chart {
+                ForEach(valid) { pt in
+                    AreaMark(
+                        x: .value("Time", pt.timestamp),
+                        yStart: .value("Min", minT),
+                        yEnd: .value("°C", pt.cpuTempCelsius ?? minT)
+                    )
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Color.orange.opacity(0.28), Color.orange.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .interpolationMethod(.catmullRom)
+
+                    LineMark(
+                        x: .value("Time", pt.timestamp),
+                        y: .value("°C", pt.cpuTempCelsius ?? minT)
+                    )
+                    .foregroundStyle(.orange)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+                    .interpolationMethod(.catmullRom)
+                }
+
+                if let pt = hoveredPoint, let t = pt.cpuTempCelsius {
+                    RuleMark(x: .value("Selected", pt.timestamp))
+                        .foregroundStyle(Color.orange.opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    PointMark(x: .value("Selected", pt.timestamp), y: .value("°C", t))
+                        .foregroundStyle(.orange)
+                        .symbolSize(42)
+                }
+            }
+            .chartXScale(domain: xDomain)
+            .chartYScale(domain: minT...maxT)
+            .chartXSelection(value: $hoveredDate)
+            .chartPlotStyle { plot in
+                plot.clipped()
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                        .font(.system(size: 9).monospacedDigit())
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { val in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel {
+                        if let n = val.as(Double.self) {
+                            Text("\(Int(n.rounded()))°").font(.system(size: 9).monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .frame(height: 145)
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func networkChart() -> some View {
+        let valid = points.filter { $0.netRxBytesPerSec != nil }
+        let activeRx = hoveredPoint?.netRxBytesPerSec ?? valid.last?.netRxBytesPerSec ?? 0
+        let activeTx = hoveredPoint?.netTxBytesPerSec ?? valid.last?.netTxBytesPerSec ?? 0
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.t(.network, lang: lang)).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("↓ \(MetricsFormatter.formatRate(activeRx))")
+                    .font(.caption.monospacedDigit().bold())
+                    .foregroundStyle(.green)
+                Text("↑ \(MetricsFormatter.formatRate(activeTx))")
+                    .font(.caption.monospacedDigit().bold())
+                    .foregroundStyle(.cyan)
+            }
+
+            Chart {
+                ForEach(valid) { pt in
+                    LineMark(
+                        x: .value("Time", pt.timestamp),
+                        y: .value("MB/s", Double(pt.netRxBytesPerSec ?? 0) / 1_048_576.0),
+                        series: .value("Dir", "RX")
+                    )
+                    .foregroundStyle(.green)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+                    .interpolationMethod(.catmullRom)
+
+                    LineMark(
+                        x: .value("Time", pt.timestamp),
+                        y: .value("MB/s", Double(pt.netTxBytesPerSec ?? 0) / 1_048_576.0),
+                        series: .value("Dir", "TX")
+                    )
+                    .foregroundStyle(.cyan)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+                    .interpolationMethod(.catmullRom)
+                }
+
+                if let pt = hoveredPoint {
+                    RuleMark(x: .value("Selected", pt.timestamp))
+                        .foregroundStyle(Color.teal.opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+            }
+            .chartXScale(domain: xDomain)
+            .chartXSelection(value: $hoveredDate)
+            .chartPlotStyle { plot in
+                plot.clipped()
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                        .font(.system(size: 9).monospacedDigit())
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { val in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel {
+                        if let n = val.as(Double.self) {
+                            Text(String(format: "%.1fM", n)).font(.system(size: 9).monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .frame(height: 145)
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+    }
+}

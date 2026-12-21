@@ -1,0 +1,22 @@
+{
+  "servers": [
+    {
+      "name": "Homelab",
+      "host": "100.64.0.10",
+      "port": 7311,
+      "tls": false,
+      "type": "agent",
+      "token": "PASTE_YOUR_RACKPULSE_TOKEN_HERE",
+      "allowPower": true
+    },
+    {
+      "name": "VPS-EU",
+      "host": "100.64.0.22",
+      "port": 61208,
+      "tls": false,
+      "type": "glances",
+      "token": "",
+      "allowPower": false
+    }
+  ]
+}

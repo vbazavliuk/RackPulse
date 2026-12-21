@@ -1,0 +1,219 @@
+import Foundation
+
+public enum WidgetGraphicStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case numbers
+    case bars
+    case gauges
+    case sparklines
+
+    public var id: String { rawValue }
+
+    public func title(lang: AppLanguage) -> String {
+        switch self {
+        case .numbers: return L10n.t(.styleNumbers, lang: lang)
+        case .bars: return L10n.t(.styleBars, lang: lang)
+        case .gauges: return L10n.t(.styleGauges, lang: lang)
+        case .sparklines: return L10n.t(.styleSparklines, lang: lang)
+        }
+    }
+}
+
+public enum WidgetMetricOption: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
+    case cpu
+    case ram
+    case disk
+    case temp
+    case network
+    case load
+    case uptime
+    case latency
+
+    public var id: String { rawValue }
+
+    public func title(lang: AppLanguage) -> String {
+        switch self {
+        case .cpu: return L10n.t(.cpu, lang: lang)
+        case .ram: return L10n.t(.ram, lang: lang)
+        case .disk: return L10n.t(.disk, lang: lang)
+        case .temp: return L10n.t(.temp, lang: lang)
+        case .load: return L10n.t(.loadAvg, lang: lang)
+        case .network: return L10n.t(.network, lang: lang)
+        case .uptime: return L10n.t(.uptime, lang: lang)
+        case .latency: return L10n.t(.latency, lang: lang)
+        }
+    }
+}
+
+public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var graphicStyle: WidgetGraphicStyle
+    public var visibleMetrics: Set<WidgetMetricOption>
+    public var selectedDiskMount: String?
+    public var showRefreshButton: Bool
+    public var showPingButton: Bool
+    public var showRebootButton: Bool
+    public var showShutdownButton: Bool
+    public var compactCornerButtons: Bool
+
+    public init(
+        id: UUID = UUID(),
+        name: String = "Default",
+        graphicStyle: WidgetGraphicStyle = .bars,
+        visibleMetrics: Set<WidgetMetricOption> = Set(WidgetMetricOption.allCases),
+        selectedDiskMount: String? = nil,
+        showRefreshButton: Bool = true,
+        showPingButton: Bool = true,
+        showRebootButton: Bool = true,
+        showShutdownButton: Bool = true,
+        compactCornerButtons: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.graphicStyle = graphicStyle
+        self.visibleMetrics = visibleMetrics
+        self.selectedDiskMount = selectedDiskMount
+        self.showRefreshButton = showRefreshButton
+        self.showPingButton = showPingButton
+        self.showRebootButton = showRebootButton
+        self.showShutdownButton = showShutdownButton
+        self.compactCornerButtons = compactCornerButtons
+    }
+
+    public func shows(_ metric: WidgetMetricOption) -> Bool {
+        visibleMetrics.contains(metric)
+    }
+
+    /// Ordered active metrics so Small/Medium/Large always render any chosen subset consistently.
+    public var orderedMetrics: [WidgetMetricOption] {
+        WidgetMetricOption.allCases.filter { visibleMetrics.contains($0) }
+    }
+}
+
+public struct AppSettings: Codable, Equatable, Sendable {
+    public static let availableIntervals = [1, 5, 10, 15, 30, 60]
+
+    public var language: AppLanguage
+    public var refreshIntervalMinutes: Int
+    public var showRefreshButton: Bool
+    public var showPingButton: Bool
+    public var showRebootButton: Bool
+    public var showShutdownButton: Bool
+    public var compactCornerButtons: Bool
+    public var showMenuBarExtra: Bool
+    public var primaryServerID: UUID?
+    public var selectedDiskMount: String?
+    public var graphicStyle: WidgetGraphicStyle
+    public var visibleMetrics: Set<WidgetMetricOption>
+    public var presets: [WidgetPreset]
+    public var activePresetID: UUID?
+
+    public init(
+        language: AppLanguage = .ru,
+        refreshIntervalMinutes: Int = 5,
+        showRefreshButton: Bool = true,
+        showPingButton: Bool = true,
+        showRebootButton: Bool = true,
+        showShutdownButton: Bool = true,
+        compactCornerButtons: Bool = false,
+        showMenuBarExtra: Bool = true,
+        primaryServerID: UUID? = nil,
+        selectedDiskMount: String? = nil,
+        graphicStyle: WidgetGraphicStyle = .bars,
+        visibleMetrics: Set<WidgetMetricOption> = Set(WidgetMetricOption.allCases),
+        presets: [WidgetPreset]? = nil,
+        activePresetID: UUID? = nil
+    ) {
+        self.language = language
+        self.refreshIntervalMinutes = refreshIntervalMinutes
+        self.showRefreshButton = showRefreshButton
+        self.showPingButton = showPingButton
+        self.showRebootButton = showRebootButton
+        self.showShutdownButton = showShutdownButton
+        self.compactCornerButtons = compactCornerButtons
+        self.showMenuBarExtra = showMenuBarExtra
+        self.primaryServerID = primaryServerID
+        self.selectedDiskMount = selectedDiskMount
+        self.graphicStyle = graphicStyle
+        self.visibleMetrics = visibleMetrics
+        let defaultPreset = WidgetPreset(
+            name: "Default",
+            graphicStyle: graphicStyle,
+            visibleMetrics: visibleMetrics,
+            selectedDiskMount: selectedDiskMount,
+            showRefreshButton: showRefreshButton,
+            showPingButton: showPingButton,
+            showRebootButton: showRebootButton,
+            showShutdownButton: showShutdownButton,
+            compactCornerButtons: compactCornerButtons
+        )
+        self.presets = (presets?.isEmpty == false) ? presets! : [defaultPreset]
+        self.activePresetID = activePresetID ?? self.presets.first?.id
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .ru
+        refreshIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 5
+        showRefreshButton = try c.decodeIfPresent(Bool.self, forKey: .showRefreshButton) ?? true
+        showPingButton = try c.decodeIfPresent(Bool.self, forKey: .showPingButton) ?? true
+        showRebootButton = try c.decodeIfPresent(Bool.self, forKey: .showRebootButton) ?? true
+        showShutdownButton = try c.decodeIfPresent(Bool.self, forKey: .showShutdownButton) ?? true
+        compactCornerButtons = try c.decodeIfPresent(Bool.self, forKey: .compactCornerButtons) ?? false
+        showMenuBarExtra = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarExtra) ?? true
+        primaryServerID = try c.decodeIfPresent(UUID.self, forKey: .primaryServerID)
+        selectedDiskMount = try c.decodeIfPresent(String.self, forKey: .selectedDiskMount)
+        graphicStyle = try c.decodeIfPresent(WidgetGraphicStyle.self, forKey: .graphicStyle) ?? .bars
+        visibleMetrics = try c.decodeIfPresent(Set<WidgetMetricOption>.self, forKey: .visibleMetrics) ?? Set(WidgetMetricOption.allCases)
+
+        if let saved = try c.decodeIfPresent([WidgetPreset].self, forKey: .presets), !saved.isEmpty {
+            presets = saved
+        } else {
+            presets = [
+                WidgetPreset(
+                    name: "Default",
+                    graphicStyle: graphicStyle,
+                    visibleMetrics: visibleMetrics,
+                    selectedDiskMount: selectedDiskMount,
+                    showRefreshButton: showRefreshButton,
+                    showPingButton: showPingButton,
+                    showRebootButton: showRebootButton,
+                    showShutdownButton: showShutdownButton,
+                    compactCornerButtons: compactCornerButtons
+                )
+            ]
+        }
+        activePresetID = try c.decodeIfPresent(UUID.self, forKey: .activePresetID) ?? presets.first?.id
+    }
+
+    public var defaultPreset: WidgetPreset {
+        if let activePresetID, let match = presets.first(where: { $0.id == activePresetID }) {
+            return match
+        }
+        return presets.first ?? WidgetPreset()
+    }
+
+    public func preset(for id: UUID?) -> WidgetPreset {
+        if let id, let match = presets.first(where: { $0.id == id }) {
+            return match
+        }
+        return defaultPreset
+    }
+
+    public func shows(_ metric: WidgetMetricOption) -> Bool {
+        defaultPreset.shows(metric)
+    }
+
+    /// Keeps legacy top-level fields synced with the active preset.
+    public mutating func syncTopLevelFromActivePreset() {
+        let p = defaultPreset
+        graphicStyle = p.graphicStyle
+        visibleMetrics = p.visibleMetrics
+        selectedDiskMount = p.selectedDiskMount
+        showRefreshButton = p.showRefreshButton
+        showPingButton = p.showPingButton
+        showRebootButton = p.showRebootButton
+        showShutdownButton = p.showShutdownButton
+        compactCornerButtons = p.compactCornerButtons
+    }
+}

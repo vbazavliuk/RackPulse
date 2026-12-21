@@ -1,0 +1,31 @@
+# macOS & Xcode
+.DS_Store
+*.xcodeproj
+*.xcworkspace
+!*.xcworkspace/contents.xcworkspacedata
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.mobileprovision
+
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# Go agent
+agent/bin/
+agent/rackpulse-agent
+agent/*.test
+agent/coverage.out
+
+# Secrets & local overrides
+.env
+.env.local
+servers.json
+*.pem
+*.key
+id_ed25519*
