@@ -656,17 +656,38 @@ private struct SettingsWidgetPreviewCard: View {
 
     private func previewSparkline(_ values: [Double], color: Color) -> some View {
         GeometryReader { geo in
-            let maxV = max(values.max() ?? 100, 10)
+            let minV = max((values.min() ?? 0) * 0.85, 0)
+            let maxV = max((values.max() ?? 100) * 1.1, minV + 10)
+            let range = max(maxV - minV, 1)
+            let padY: CGFloat = 2
+            let usableH = max(geo.size.height - padY * 2, 2)
             let stepX = geo.size.width / CGFloat(max(values.count - 1, 1))
-            Path { path in
-                for (idx, val) in values.enumerated() {
-                    let x = CGFloat(idx) * stepX
-                    let y = geo.size.height * (1 - CGFloat(val / maxV))
-                    if idx == 0 { path.move(to: CGPoint(x: x, y: y)) }
-                    else { path.addLine(to: CGPoint(x: x, y: y)) }
+            let pts: [CGPoint] = values.enumerated().map { idx, val in
+                let x = CGFloat(idx) * stepX
+                let norm = min(max((val - minV) / range, 0), 1)
+                return CGPoint(x: x, y: padY + usableH * (1 - CGFloat(norm)))
+            }
+            let linePath = Path { path in
+                guard let first = pts.first else { return }
+                path.move(to: first)
+                for i in 1..<pts.count {
+                    let prev = pts[i - 1]
+                    let curr = pts[i]
+                    let midX = (prev.x + curr.x) / 2
+                    path.addCurve(to: curr, control1: CGPoint(x: midX, y: prev.y), control2: CGPoint(x: midX, y: curr.y))
                 }
             }
-            .stroke(color, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            let areaPath = Path { path in
+                path.addPath(linePath)
+                path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height))
+                path.addLine(to: CGPoint(x: 0, y: geo.size.height))
+                path.closeSubpath()
+            }
+            ZStack {
+                areaPath.fill(LinearGradient(colors: [color.opacity(0.28), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                linePath.stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+            }
+            .clipped()
         }
     }
 

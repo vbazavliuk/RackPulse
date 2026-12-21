@@ -17,9 +17,15 @@ struct DynamicWidgetBodyView: View {
 
     private var maxItems: Int {
         switch family {
-        case .systemSmall: return 4
-        case .systemMedium: return expandedLayout ? 6 : 4
-        default: return 8
+        case .systemSmall:
+            return preset.graphicStyle == .bars ? 3 : 4
+        case .systemMedium:
+            if !expandedLayout {
+                return preset.graphicStyle == .bars ? 3 : 4
+            }
+            return preset.graphicStyle == .numbers ? 6 : 4
+        default:
+            return 8
         }
     }
 
@@ -400,7 +406,37 @@ struct SingleServerWidgetView: View {
                     )
                 }
 
-                if metrics.isOnline {
+                if let armed = entry.armState, armed.serverID == server.id, !armed.isExpired() {
+                    // Dedicated zero-overflow Confirmation View (works in Small, Medium, AND Large!)
+                    VStack(spacing: family == .systemSmall ? 8 : 10) {
+                        Spacer(minLength: 0)
+                        Image(systemName: armed.action == .shutdown ? "power.circle.fill" : "arrow.clockwise.circle.fill")
+                            .font(.system(size: family == .systemSmall ? 24 : 28))
+                            .foregroundStyle(armed.action == .shutdown ? .red : .orange)
+                        Text(L10n.confirm(armed.action, lang: lang))
+                            .font((family == .systemSmall ? Font.caption : Font.subheadline).weight(.bold))
+                            .multilineTextAlignment(.center)
+                        HStack(spacing: 8) {
+                            Button(intent: PowerActionIntent(serverID: server.id, action: armed.action)) {
+                                Text(L10n.t(.confirmAction, lang: lang))
+                                    .font(.caption2.weight(.bold))
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(armed.action == .shutdown ? .red : .orange)
+                            .controlSize(.small)
+
+                            Button(intent: CancelPowerArmIntent()) {
+                                Image(systemName: "xmark")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if metrics.isOnline {
                     DynamicWidgetBodyView(
                         metrics: metrics,
                         history: hist,
@@ -410,6 +446,7 @@ struct SingleServerWidgetView: View {
                         expandedLayout: expandedLayout
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .clipped()
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.t(.offline, lang: lang))
@@ -433,7 +470,7 @@ struct SingleServerWidgetView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
 
-                if showsBottom {
+                if showsBottom && !controls.isArmed {
                     controls
                 }
             }

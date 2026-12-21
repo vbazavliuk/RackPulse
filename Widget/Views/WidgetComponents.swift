@@ -133,20 +133,32 @@ struct MiniSparklineView: View {
     var body: some View {
         GeometryReader { geo in
             if values.count >= 2 {
-                let minV = 0.0
-                let maxV = max(values.max() ?? 100, 10)
+                let minV = max((values.min() ?? 0) * 0.85, 0)
+                let maxV = max((values.max() ?? 100) * 1.1, minV + 10)
                 let range = max(maxV - minV, 1)
+                let padY: CGFloat = 2
+                let usableH = max(geo.size.height - padY * 2, 2)
                 let stepX = geo.size.width / CGFloat(values.count - 1)
 
+                let pts: [CGPoint] = values.enumerated().map { idx, val in
+                    let x = CGFloat(idx) * stepX
+                    let norm = min(max((val - minV) / range, 0), 1)
+                    let y = padY + usableH * (1 - CGFloat(norm))
+                    return CGPoint(x: x, y: y)
+                }
+
+                // Smooth horizontal-tangent Bezier curve (monotone-like, never overshoots or jags)
                 let linePath = Path { path in
-                    for (idx, val) in values.enumerated() {
-                        let x = CGFloat(idx) * stepX
-                        let y = geo.size.height * (1 - CGFloat((val - minV) / range))
-                        if idx == 0 {
-                            path.move(to: CGPoint(x: x, y: y))
-                        } else {
-                            path.addLine(to: CGPoint(x: x, y: y))
-                        }
+                    path.move(to: pts[0])
+                    for i in 1..<pts.count {
+                        let prev = pts[i - 1]
+                        let curr = pts[i]
+                        let midX = (prev.x + curr.x) / 2
+                        path.addCurve(
+                            to: curr,
+                            control1: CGPoint(x: midX, y: prev.y),
+                            control2: CGPoint(x: midX, y: curr.y)
+                        )
                     }
                 }
 
@@ -161,7 +173,7 @@ struct MiniSparklineView: View {
                     areaPath
                         .fill(
                             LinearGradient(
-                                colors: [color.opacity(0.32), color.opacity(0.02)],
+                                colors: [color.opacity(0.30), color.opacity(0.02)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -170,6 +182,7 @@ struct MiniSparklineView: View {
                         .stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
                         .widgetAccentable()
                 }
+                .clipped()
             } else {
                 Capsule().fill(color.opacity(0.25)).frame(height: 3)
                     .frame(maxHeight: .infinity, alignment: .center)

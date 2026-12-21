@@ -104,25 +104,25 @@ struct ServerChartsSection: View {
             Chart {
                 ForEach(points) { pt in
                     AreaMark(x: .value("Time", pt.timestamp), y: .value("CPU", pt.cpuPercent), series: .value("Metric", "CPU"))
-                        .foregroundStyle(LinearGradient(colors: [Color.cyan.opacity(0.24), Color.cyan.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(LinearGradient(colors: [Color.cyan.opacity(0.22), Color.cyan.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
                     LineMark(x: .value("Time", pt.timestamp), y: .value("CPU", pt.cpuPercent), series: .value("Metric", "CPU"))
                         .foregroundStyle(.cyan)
-                        .lineStyle(StrokeStyle(lineWidth: 2.2))
-                        .interpolationMethod(.catmullRom)
+                        .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.monotone)
 
                     AreaMark(x: .value("Time", pt.timestamp), y: .value("RAM", pt.ramPercent), series: .value("Metric", "RAM"))
-                        .foregroundStyle(LinearGradient(colors: [Color.purple.opacity(0.18), Color.purple.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(LinearGradient(colors: [Color.purple.opacity(0.16), Color.purple.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
                     LineMark(x: .value("Time", pt.timestamp), y: .value("RAM", pt.ramPercent), series: .value("Metric", "RAM"))
                         .foregroundStyle(.purple)
-                        .lineStyle(StrokeStyle(lineWidth: 2.0))
-                        .interpolationMethod(.catmullRom)
+                        .lineStyle(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.monotone)
 
                     LineMark(x: .value("Time", pt.timestamp), y: .value("Disk", pt.diskPercent), series: .value("Metric", "Disk"))
                         .foregroundStyle(.orange)
-                        .lineStyle(StrokeStyle(lineWidth: 1.8))
-                        .interpolationMethod(.catmullRom)
+                        .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.monotone)
                 }
 
                 if let pt = hoveredPoint {
@@ -292,20 +292,20 @@ struct ServerChartsSection: View {
                     )
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [Color.orange.opacity(0.28), Color.orange.opacity(0.02)],
+                            colors: [Color.orange.opacity(0.26), Color.orange.opacity(0.02)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
-                    .interpolationMethod(.catmullRom)
+                    .interpolationMethod(.monotone)
 
                     LineMark(
                         x: .value("Time", pt.timestamp),
                         y: .value("°C", pt.cpuTempCelsius ?? minT)
                     )
                     .foregroundStyle(.orange)
-                    .lineStyle(StrokeStyle(lineWidth: 2))
-                    .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(.monotone)
                 }
 
                 if let pt = hoveredPoint, let t = pt.cpuTempCelsius {
@@ -373,8 +373,8 @@ struct ServerChartsSection: View {
                         series: .value("Dir", "RX")
                     )
                     .foregroundStyle(.green)
-                    .lineStyle(StrokeStyle(lineWidth: 2))
-                    .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(.monotone)
 
                     LineMark(
                         x: .value("Time", pt.timestamp),
@@ -382,8 +382,8 @@ struct ServerChartsSection: View {
                         series: .value("Dir", "TX")
                     )
                     .foregroundStyle(.cyan)
-                    .lineStyle(StrokeStyle(lineWidth: 2))
-                    .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(.monotone)
                 }
 
                 if let pt = hoveredPoint {
