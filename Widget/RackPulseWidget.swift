@@ -64,9 +64,15 @@ struct RackPulseTimelineProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: RackPulseWidgetConfigurationIntent, in context: Context) async -> Timeline<RackPulseEntry> {
         let entry = await buildEntry(for: configuration, liveFetch: true)
-        let intervalMinutes = max(entry.settings.refreshIntervalMinutes, 1)
-        let nextRefresh = Calendar.current.date(byAdding: .minute, value: intervalMinutes, to: Date())
-            ?? Date().addingTimeInterval(Double(intervalMinutes) * 60)
+        let activeTransition = AppGroupStore().loadPowerTransition()
+        let nextRefresh: Date
+        if activeTransition != nil {
+            nextRefresh = Date().addingTimeInterval(10)
+        } else {
+            let intervalMinutes = max(entry.settings.refreshIntervalMinutes, 1)
+            nextRefresh = Calendar.current.date(byAdding: .minute, value: intervalMinutes, to: Date())
+                ?? Date().addingTimeInterval(Double(intervalMinutes) * 60)
+        }
         return Timeline(entries: [entry], policy: .after(nextRefresh))
     }
 
@@ -124,6 +130,12 @@ struct RackPulseTimelineProvider: AppIntentTimelineProvider {
                     if !h.isEmpty {
                         historyCache[id] = h
                         try? store.saveHistory(h, for: id)
+                    }
+                    if let transition = store.loadPowerTransition(),
+                       transition.serverID == id,
+                       let expected = transition.expectedOnline,
+                       m.isOnline == expected {
+                        try? store.setPowerTransition(nil)
                     }
                 }
             }

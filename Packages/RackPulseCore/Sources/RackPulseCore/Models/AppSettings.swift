@@ -227,6 +227,101 @@ public struct RackPulseBackup: Codable, Sendable {
     }
 }
 
+public enum QuickActionOption: String, Codable, CaseIterable, Identifiable, Sendable {
+    case sshTerminal
+    case copyHost
+    case copyMAC
+    case openWebUI
+    case restartAgent
+    case dockerStatus
+    case journalErrors
+    case diskCleanup
+    case checkUpdates
+
+    public var id: String { rawValue }
+
+    public var systemImage: String {
+        switch self {
+        case .sshTerminal: return "terminal"
+        case .copyHost: return "doc.on.doc"
+        case .copyMAC: return "network"
+        case .openWebUI: return "globe"
+        case .restartAgent: return "arrow.triangle.2.circlepath.circle"
+        case .dockerStatus: return "shippingbox"
+        case .journalErrors: return "exclamationmark.bubble"
+        case .diskCleanup: return "trash"
+        case .checkUpdates: return "arrow.down.circle"
+        }
+    }
+
+    public func title(lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.sshTerminal, .ru): return "SSH в терминал"
+        case (.sshTerminal, .uk): return "SSH у термінал"
+        case (.sshTerminal, .de): return "SSH-Terminal"
+        case (.sshTerminal, .en): return "SSH Terminal"
+
+        case (.copyHost, .ru): return "Копировать IP"
+        case (.copyHost, .uk): return "Копіювати IP"
+        case (.copyHost, .de): return "IP kopieren"
+        case (.copyHost, .en): return "Copy IP"
+
+        case (.copyMAC, .ru): return "Копировать MAC"
+        case (.copyMAC, .uk): return "Копіювати MAC"
+        case (.copyMAC, .de): return "MAC kopieren"
+        case (.copyMAC, .en): return "Copy MAC"
+
+        case (.openWebUI, .ru): return "Открыть Web UI"
+        case (.openWebUI, .uk): return "Відкрити Web UI"
+        case (.openWebUI, .de): return "Web-UI öffnen"
+        case (.openWebUI, .en): return "Open Web UI"
+
+        case (.restartAgent, .ru): return "Рестарт агента"
+        case (.restartAgent, .uk): return "Рестарт агента"
+        case (.restartAgent, .de): return "Agent neustarten"
+        case (.restartAgent, .en): return "Restart Agent"
+
+        case (.dockerStatus, .ru): return "Docker статус"
+        case (.dockerStatus, .uk): return "Docker статус"
+        case (.dockerStatus, .de): return "Docker-Status"
+        case (.dockerStatus, .en): return "Docker Status"
+
+        case (.journalErrors, .ru): return "Логи ошибок"
+        case (.journalErrors, .uk): return "Логи помилок"
+        case (.journalErrors, .de): return "Fehler-Logs"
+        case (.journalErrors, .en): return "Error Logs"
+
+        case (.diskCleanup, .ru): return "Очистка кэша"
+        case (.diskCleanup, .uk): return "Очищення кешу"
+        case (.diskCleanup, .de): return "Cache leeren"
+        case (.diskCleanup, .en): return "Disk Cleanup"
+
+        case (.checkUpdates, .ru): return "Обновления APT"
+        case (.checkUpdates, .uk): return "Оновлення APT"
+        case (.checkUpdates, .de): return "APT-Updates"
+        case (.checkUpdates, .en): return "Check Updates"
+        }
+    }
+
+    public static let defaultEnabled: Set<QuickActionOption> = [
+        .sshTerminal, .copyHost, .openWebUI, .dockerStatus, .journalErrors
+    ]
+}
+
+public struct CustomQuickAction: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var command: String
+    public var systemImage: String
+
+    public init(id: UUID = UUID(), name: String, command: String, systemImage: String = "terminal") {
+        self.id = id
+        self.name = name
+        self.command = command
+        self.systemImage = systemImage
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public static let availableIntervals = [1, 5, 10, 15, 30, 60]
 
@@ -248,6 +343,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var visibleMetrics: Set<WidgetMetricOption>
     public var presets: [WidgetPreset]
     public var activePresetID: UUID?
+    public var enabledQuickActions: Set<QuickActionOption>
+    public var customQuickActions: [CustomQuickAction]
 
     public init(
         language: AppLanguage = .ru,
@@ -267,7 +364,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         graphicStyle: WidgetGraphicStyle = .bars,
         visibleMetrics: Set<WidgetMetricOption> = Set(WidgetMetricOption.allCases),
         presets: [WidgetPreset]? = nil,
-        activePresetID: UUID? = nil
+        activePresetID: UUID? = nil,
+        enabledQuickActions: Set<QuickActionOption> = QuickActionOption.defaultEnabled,
+        customQuickActions: [CustomQuickAction] = []
     ) {
         self.language = language
         self.refreshIntervalMinutes = refreshIntervalMinutes
@@ -298,6 +397,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         )
         self.presets = (presets?.isEmpty == false) ? presets! : [defaultPreset]
         self.activePresetID = activePresetID ?? self.presets.first?.id
+        self.enabledQuickActions = enabledQuickActions
+        self.customQuickActions = customQuickActions
     }
 
     public init(from decoder: Decoder) throws {
@@ -337,6 +438,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             ]
         }
         activePresetID = try c.decodeIfPresent(UUID.self, forKey: .activePresetID) ?? presets.first?.id
+        enabledQuickActions = try c.decodeIfPresent(Set<QuickActionOption>.self, forKey: .enabledQuickActions) ?? QuickActionOption.defaultEnabled
+        customQuickActions = try c.decodeIfPresent([CustomQuickAction].self, forKey: .customQuickActions) ?? []
     }
 
     public var defaultPreset: WidgetPreset {

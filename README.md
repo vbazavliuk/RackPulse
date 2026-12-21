@@ -19,7 +19,7 @@
 
 - **Zero cloud, zero accounts, zero telemetry** — your server list stays locally on your device, and credentials stay in Apple Keychain / `0600` local storage.
 - **No \$99/year Apple Developer subscription required**:
-  - **macOS**: Download the ready-to-run `RackPulse-v0.1.1-macOS.dmg` from Releases (or build locally for free forever).
+  - **macOS**: Download the ready-to-run `RackPulse-v0.2.0-macOS.dmg` from Releases (or build locally for free forever).
   - **iPhone (Zero-Expiry)**: Use the bundled [`ios-scriptable/`](ios-scriptable/) widget with the free **Scriptable** App Store app + Apple Shortcuts — works forever with no 7-day sideload expiry.
   - **iPhone (Full Native WidgetKit)**: Build or sideload the universal SwiftUI app via Xcode or SideStore.
 
@@ -191,7 +191,32 @@ RackPulse includes built-in **Wake-on-LAN** to power on an offline server direct
    ```
 
 3. **Make `wol g` persistent across reboots** *(Linux resets it to `d` on boot by default!)*:
-   - **Option 1 — `systemd` service (works on any Linux distro):**
+   - **Option 1 — Netplan *(Recommended on Ubuntu Server)*:**
+     > [!IMPORTANT]
+     > On Ubuntu Server managed by **Netplan + `systemd-networkd`**, omitting `wakeonlan: true` causes Netplan to **explicitly generate `WakeOnLan=off`** in `/run/systemd/network/10-netplan-<iface>.link` on every boot — which overrides BIOS settings, leaves `ethtool` at `Wake-on: d`, and disables both sysfs `power/wakeup` and ACPI `PXSX` wakeup for the NIC.
+
+     Edit `/etc/netplan/*.yaml` (e.g. `00-installer-config.yaml`) and add `wakeonlan: true` under your wired interface:
+     ```yaml
+     network:
+       version: 2
+       ethernets:
+         enp2s0:
+           match:
+             macaddress: "aa:bb:cc:dd:ee:ff"
+           dhcp4: true
+           set-name: "enp2s0"
+           wakeonlan: true
+     ```
+     Then apply it:
+     ```bash
+     sudo netplan generate && sudo netplan apply
+     sudo ethtool -s enp2s0 wol g   # ensure active immediately
+     ```
+   - **Option 2 — NetworkManager (`nmcli`):**
+     ```bash
+     nmcli connection modify "Wired connection 1" 802-3-ethernet.wake-on-lan magic
+     ```
+   - **Option 3 — `systemd` service *(non-Netplan distros)*:**
      ```bash
      sudo tee /etc/systemd/system/wol@.service >/dev/null <<'EOF'
      [Unit]
@@ -209,33 +234,36 @@ RackPulse includes built-in **Wake-on-LAN** to power on an offline server direct
      sudo systemctl daemon-reload
      sudo systemctl enable --now wol@enp2s0
      ```
-   - **Option 2 — NetworkManager (`nmcli`):**
-     ```bash
-     nmcli connection modify "Wired connection 1" 802-3-ethernet.wake-on-lan magic
-     ```
-   - **Option 3 — Netplan (`/etc/netplan/*.yaml`):**
-     ```yaml
-     network:
-       version: 2
-       ethernets:
-         enp2s0:
-           wakeonlan: true
-     ```
-     Then run `sudo netplan apply`.
+     *(If your server uses Netplan, still set `wakeonlan: true` in `/etc/netplan/*.yaml` so `10-netplan-<iface>.link` doesn't stay at `WakeOnLan=off`.)*
+
+4. **Verify all WoL layers are enabled before shutting down:**
+   ```bash
+   # 1. systemd-networkd link file (if using Netplan) -> WakeOnLan=magic
+   sudo cat /run/systemd/network/10-netplan-enp2s0.link
+
+   # 2. ethtool -> Wake-on: g
+   sudo ethtool enp2s0 | grep -i wake-on
+
+   # 3. sysfs & ACPI wakeup -> enabled / *enabled
+   cat /sys/class/net/enp2s0/device/power/wakeup
+   grep -E "PXSX|$(basename $(readlink -f /sys/class/net/enp2s0/device))" /proc/acpi/wakeup
+   ```
 
 ### Troubleshooting WoL
-While the server is still **online**, verify that Magic Packets from your Mac actually reach the server's Ethernet port:
-```bash
-sudo tcpdump -i enp2s0 -n -x udp port 9
-```
-If you see a 102-byte UDP packet starting with `ffff ffff ffff` followed by your MAC address repeated 16 times, your network and macOS permissions are working — any remaining issue is in BIOS (`ErP` / `Wake on LAN`) or `ethtool` persistence.
+If Wake-on-LAN still does not power on the server:
+1. **Check the Linux side first** using the 3 verification commands in Step 4 above. On Ubuntu Server, the most common culprit is `/run/systemd/network/10-netplan-<iface>.link` containing `WakeOnLan=off` because `wakeonlan: true` was missing in `/etc/netplan/*.yaml`.
+2. **Verify Magic Packets actually arrive** while the server is still **online**:
+   ```bash
+   sudo tcpdump -i enp2s0 -n -x udp port 9
+   ```
+   If you see a 102-byte UDP packet starting with `ffff ffff ffff` followed by your MAC address repeated 16 times, your network and macOS permissions are working — any remaining issue is in BIOS (`ErP` / `Wake on LAN`) or `ethtool`/Netplan persistence.
 
 ---
 
 ## Installing the App
 
 ### macOS (Prebuilt Release or Source)
-1. **Prebuilt**: Download `RackPulse-v0.1.1-macOS.dmg` from [GitHub Releases](https://github.com/vbazavliuk/RackPulse/releases), drag **RackPulse** to **Applications**, and open it. *(If macOS Gatekeeper warns about an ad-hoc open-source build, right-click → Open or run `xattr -cr /Applications/RackPulse.app`.)*
+1. **Prebuilt**: Download `RackPulse-v0.2.0-macOS.dmg` from [GitHub Releases](https://github.com/vbazavliuk/RackPulse/releases), drag **RackPulse** to **Applications**, and open it. *(If macOS Gatekeeper warns about an ad-hoc open-source build, right-click → Open or run `xattr -cr /Applications/RackPulse.app`.)*
 2. **From Source**:
    ```bash
    brew install xcodegen

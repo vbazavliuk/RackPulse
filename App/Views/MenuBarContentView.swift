@@ -52,19 +52,17 @@ struct MenuBarContentView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if settings.showRefreshButton {
-                        Button {
-                            Task { await viewModel.refreshAll() }
-                        } label: {
-                            if viewModel.isRefreshing {
-                                ProgressView().controlSize(.mini)
-                            } else {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.caption.weight(.semibold))
-                            }
+                    Button {
+                        Task { await viewModel.refreshAll() }
+                    } label: {
+                        if viewModel.isRefreshing {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.caption.weight(.semibold))
                         }
-                        .buttonStyle(.borderless)
                     }
+                    .buttonStyle(.borderless)
                 }
 
                 // Widget-style Telemetry Body
@@ -133,8 +131,8 @@ struct MenuBarContentView: View {
                         .foregroundStyle(.red)
                 }
 
-                // Inline 2-step Power Buttons (if enabled)
-                if server.canTriggerPower && (settings.showRebootButton || settings.showShutdownButton) {
+                // Inline 2-step Power Buttons (hidden only when server is read-only)
+                if server.canTriggerPower {
                     if let armed = armedAction {
                         HStack(spacing: 8) {
                             Button {
@@ -158,28 +156,25 @@ struct MenuBarContentView: View {
                     } else {
                         HStack(spacing: 8) {
                             Spacer(minLength: 0)
-                            if settings.showRebootButton {
-                                Button {
-                                    armedAction = .reboot
-                                } label: {
-                                    Label(L10n.t(.reboot, lang: lang), systemImage: "arrow.triangle.2.circlepath")
-                                        .font(.caption.weight(.semibold))
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(.orange)
-                                .controlSize(.small)
+                            Button {
+                                armedAction = .reboot
+                            } label: {
+                                Label(L10n.t(.reboot, lang: lang), systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.caption.weight(.semibold))
                             }
-                            if settings.showShutdownButton {
-                                Button {
-                                    armedAction = .shutdown
-                                } label: {
-                                    Label(L10n.t(.shutdown, lang: lang), systemImage: "power")
-                                        .font(.caption.weight(.semibold))
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(.red)
-                                .controlSize(.small)
+                            .buttonStyle(.bordered)
+                            .tint(.orange)
+                            .controlSize(.small)
+
+                            Button {
+                                armedAction = .shutdown
+                            } label: {
+                                Label(L10n.t(.shutdown, lang: lang), systemImage: "power")
+                                    .font(.caption.weight(.semibold))
                             }
+                            .buttonStyle(.bordered)
+                            .tint(.red)
+                            .controlSize(.small)
                             Spacer(minLength: 0)
                         }
                     }

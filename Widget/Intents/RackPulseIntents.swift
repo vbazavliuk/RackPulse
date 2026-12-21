@@ -218,6 +218,15 @@ public struct PowerActionIntent: AppIntent {
         case .confirmedExecute:
             let secret = try? KeychainStore().load(for: server.id)
             try? await ServerProviderRouter().executePowerAction(action, for: server, secret: secret)
+            let expectedOnline: Bool? = action == .shutdown ? false : nil
+            let duration: TimeInterval = action == .reboot ? 120 : 90
+            try? store.setPowerTransition(
+                AppGroupStore.PowerTransitionState(
+                    serverID: server.id,
+                    expectedOnline: expectedOnline,
+                    expiresAt: Date().addingTimeInterval(duration)
+                )
+            )
         }
 
         WidgetCenter.shared.reloadAllTimelines()
@@ -252,6 +261,13 @@ public struct WakeServerIntent: AppIntent {
            let server = store.loadServers().first(where: { $0.id == uuid }),
            let mac = server.macAddress, !mac.isEmpty {
             try? WakeOnLAN.wake(macAddress: mac)
+            try? store.setPowerTransition(
+                AppGroupStore.PowerTransitionState(
+                    serverID: server.id,
+                    expectedOnline: true,
+                    expiresAt: Date().addingTimeInterval(90)
+                )
+            )
         }
         WidgetCenter.shared.reloadAllTimelines()
         return .result()

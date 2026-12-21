@@ -21,6 +21,8 @@ final class ServerViewModel {
     let store: AppGroupStore
     let secrets: KeychainStore
     let router: ServerProviderRouter
+    private var backgroundPollTask: Task<Void, Never>?
+    private var transitionPollTask: Task<Void, Never>?
 
     init(
         store: AppGroupStore = AppGroupStore(),
@@ -194,6 +196,83 @@ final class ServerViewModel {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
+    func startBackgroundPolling() {
+        guard backgroundPollTask == nil else { return }
+        backgroundPollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { break }
+                let intervalSeconds = UInt64(max(self.settings.refreshIntervalMinutes, 1)) * 60
+                try? await Task.sleep(nanoseconds: intervalSeconds * 1_000_000_000)
+                guard !Task.isCancelled else { break }
+                if !self.isRefreshing {
+                    await self.refreshAll()
+                }
+            }
+        }
+    }
+
+    @discardableResult
+    func refreshServer(_ server: ServerProfile) async -> ServerMetrics {
+        let secret = try? secrets.load(for: server.id)
+        let previous = metricsByID[server.id]
+        let metrics: ServerMetrics
+        let hist: [HistoryPoint]
+        do {
+            var m = try await router.fetchMetrics(for: server, secret: secret)
+            if m.internetOnline == nil {
+                m.internetOnline = previous?.internetOnline
+                m.internetLatencyMs = previous?.internetLatencyMs
+            }
+            hist = await router.fetchHistory(for: server, secret: secret, window: .h1, maxPoints: 90)
+            metrics = m
+        } catch {
+            metrics = ServerMetrics.offline(serverID: server.id, error: error.localizedDescription)
+            hist = []
+        }
+        metricsByID[server.id] = metrics
+        try? store.saveMetrics(metrics)
+        if !hist.isEmpty {
+            historyByID[server.id] = hist
+            try? store.saveHistory(hist, for: server.id)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        #if os(macOS)
+        NotificationCenter.default.post(name: .rackPulseMetricsDidChange, object: nil)
+        #endif
+        evaluateAlerts()
+        return metrics
+    }
+
+    func watchPowerTransition(for server: ServerProfile, expectedOnline: Bool?, durationSeconds: TimeInterval = 90) {
+        let deadline = Date().addingTimeInterval(durationSeconds)
+        try? store.setPowerTransition(
+            AppGroupStore.PowerTransitionState(
+                serverID: server.id,
+                expectedOnline: expectedOnline,
+                expiresAt: deadline
+            )
+        )
+        WidgetCenter.shared.reloadAllTimelines()
+
+        transitionPollTask?.cancel()
+        transitionPollTask = Task { [weak self] in
+            while !Task.isCancelled && Date() < deadline {
+                try? await Task.sleep(nanoseconds: 5 * 1_000_000_000)
+                guard !Task.isCancelled, let self else { break }
+                let m = await self.refreshServer(server)
+                if let expectedOnline, m.isOnline == expectedOnline {
+                    try? self.store.setPowerTransition(nil)
+                    break
+                }
+            }
+            guard let self else { return }
+            if let current = self.store.loadPowerTransition(), current.serverID == server.id {
+                try? self.store.setPowerTransition(nil)
+            }
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
     func wakeServer(_ server: ServerProfile) {
         guard let mac = server.macAddress, !mac.isEmpty else {
             statusBanner = "Set a MAC address first to use Wake-on-LAN."
@@ -202,6 +281,7 @@ final class ServerViewModel {
         do {
             try WakeOnLAN.wake(macAddress: mac)
             statusBanner = "Wake-on-LAN packet sent to \(server.name) (\(mac))."
+            watchPowerTransition(for: server, expectedOnline: true, durationSeconds: 90)
         } catch {
             statusBanner = error.localizedDescription
         }
@@ -265,10 +345,80 @@ final class ServerViewModel {
             let secret = try? secrets.load(for: server.id)
             try await router.executePowerAction(action, for: server, secret: secret)
             statusBanner = "\(action.title) command sent to \(server.name)."
+            let expectedOnline: Bool? = action == .shutdown ? false : nil
+            let duration: TimeInterval = action == .reboot ? 120 : 90
+            watchPowerTransition(for: server, expectedOnline: expectedOnline, durationSeconds: duration)
         } catch {
             statusBanner = error.localizedDescription
         }
     }
+
+    #if os(macOS)
+    func copyToClipboard(_ value: String, label: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+        statusBanner = "\(label): \(value)"
+    }
+
+    func openWebUI(for server: ServerProfile) {
+        let raw = (server.webURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else {
+            statusBanner = lang == .ru
+                ? "Укажи Web UI URL в карточке подключения (например, http://\(server.host):9000)."
+                : lang == .uk
+                    ? "Вкажи Web UI URL у картці підключення (наприклад, http://\(server.host):9000)."
+                    : "Set a Web UI URL in the Connection card first (e.g. http://\(server.host):9000)."
+            return
+        }
+        let normalized = raw.contains("://") ? raw : "http://\(raw)"
+        guard let url = URL(string: normalized) else {
+            statusBanner = "Invalid Web UI URL: \(raw)"
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    func openSSHTerminal(for server: ServerProfile, command: String? = nil) {
+        let user = (server.sshFallback?.username ?? server.username)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let userPrefix = (user?.isEmpty == false) ? "\(user!)@" : ""
+        let sshPort = server.sshFallback?.port
+
+        // Plain interactive SSH: use native ssh:// URL (instant, no AppleEvents or Gatekeeper)
+        if command == nil || command?.isEmpty == true {
+            var components = URLComponents()
+            components.scheme = "ssh"
+            components.host = server.host
+            if let user, !user.isEmpty { components.user = user }
+            if let sshPort, sshPort != 22 { components.port = sshPort }
+            if let url = components.url {
+                NSWorkspace.shared.open(url)
+                return
+            }
+        }
+
+        let portFlag = (sshPort != nil && sshPort != 22) ? " -p \(sshPort!)" : ""
+        let remotePart: String
+        if let command, !command.isEmpty {
+            let escapedRemote = command.replacingOccurrences(of: "'", with: "'\\''")
+            remotePart = " -t '\(escapedRemote)'"
+        } else {
+            remotePart = ""
+        }
+        let sshCmd = "ssh\(portFlag) \(userPrefix)\(server.host)\(remotePart)"
+        let appleScriptEscaped = sshCmd
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let source = "tell application \"Terminal\" to do script \"\(appleScriptEscaped)\"\ntell application \"Terminal\" to activate"
+        if let script = NSAppleScript(source: source) {
+            var error: NSDictionary?
+            script.executeAndReturnError(&error)
+            if let err = error?[NSAppleScript.errorMessage] as? String {
+                copyToClipboard(sshCmd, label: "SSH (\(err))")
+            }
+        }
+    }
+    #endif
 
     func handleDeepLink(_ url: URL) {
         guard url.scheme?.lowercased() == "rackpulse" else { return }
@@ -543,6 +693,7 @@ struct RackPulseApp: App {
         WindowGroup(id: "main") {
             ServerListView(viewModel: viewModel)
                 .onAppear {
+                    viewModel.startBackgroundPolling()
                     #if os(macOS)
                     if appDelegate.statusBarController == nil {
                         appDelegate.statusBarController = StatusBarController(

@@ -99,6 +99,7 @@ public struct ServerProfile: Codable, Equatable, Hashable, Identifiable, Sendabl
     public var powerPolicy: PowerPolicy
     public var sshFallback: SSHFallbackConfig?
     public var macAddress: String?
+    public var webURL: String?
     public var createdAt: Date
 
     public init(
@@ -113,6 +114,7 @@ public struct ServerProfile: Codable, Equatable, Hashable, Identifiable, Sendabl
         powerPolicy: PowerPolicy = .twoStepWidget,
         sshFallback: SSHFallbackConfig? = nil,
         macAddress: String? = nil,
+        webURL: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -126,6 +128,7 @@ public struct ServerProfile: Codable, Equatable, Hashable, Identifiable, Sendabl
         self.powerPolicy = powerPolicy
         self.sshFallback = sshFallback
         self.macAddress = macAddress
+        self.webURL = webURL
         self.createdAt = createdAt
     }
 

@@ -50,6 +50,7 @@ public struct AppGroupStore: Sendable {
     private var armStateURL: URL { baseDirectory.appendingPathComponent("power_arm.json") }
     private var settingsURL: URL { baseDirectory.appendingPathComponent("settings.json") }
     private var widgetPickerURL: URL { baseDirectory.appendingPathComponent("widget_picker.json") }
+    private var powerTransitionURL: URL { baseDirectory.appendingPathComponent("power_transition.json") }
 
     private func historyURL(for serverID: UUID) -> URL {
         baseDirectory.appendingPathComponent("history_\(serverID.uuidString).json")
@@ -196,5 +197,42 @@ public struct AppGroupStore: Sendable {
         try ensureDirectory()
         let data = try encoder.encode(state)
         try data.write(to: widgetPickerURL, options: [.atomic])
+    }
+
+    // MARK: - Power Transition Polling State (Fast refresh after Wake/Reboot/Shutdown)
+
+    public struct PowerTransitionState: Codable, Equatable, Sendable {
+        public var serverID: UUID
+        public var expectedOnline: Bool?
+        public var expiresAt: Date
+
+        public init(serverID: UUID, expectedOnline: Bool?, expiresAt: Date) {
+            self.serverID = serverID
+            self.expectedOnline = expectedOnline
+            self.expiresAt = expiresAt
+        }
+
+        public func isExpired(at now: Date = Date()) -> Bool {
+            now >= expiresAt
+        }
+    }
+
+    public func loadPowerTransition(now: Date = Date()) -> PowerTransitionState? {
+        guard let data = try? Data(contentsOf: powerTransitionURL),
+              let state = try? decoder.decode(PowerTransitionState.self, from: data),
+              !state.isExpired(at: now) else {
+            return nil
+        }
+        return state
+    }
+
+    public func setPowerTransition(_ state: PowerTransitionState?) throws {
+        try ensureDirectory()
+        guard let state else {
+            try? FileManager.default.removeItem(at: powerTransitionURL)
+            return
+        }
+        let data = try encoder.encode(state)
+        try data.write(to: powerTransitionURL, options: [.atomic])
     }
 }

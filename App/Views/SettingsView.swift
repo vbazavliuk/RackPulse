@@ -29,16 +29,39 @@ enum PreviewWidgetSize: String, CaseIterable, Identifiable {
     }
 }
 
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case widget
+    case app
+
+    var id: String { rawValue }
+
+    func title(lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.widget, .ru): return "Виджет"
+        case (.widget, .uk): return "Віджет"
+        case (.widget, .de): return "Widget"
+        case (.widget, .en): return "Widget"
+        case (.app, .ru): return "Приложение"
+        case (.app, .uk): return "Застосунок"
+        case (.app, .de): return "App"
+        case (.app, .en): return "App"
+        }
+    }
+}
+
 struct SettingsView: View {
     @Bindable var viewModel: ServerViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var selectedTab: SettingsTab = .widget
     @State private var draft: AppSettings
     @State private var selectedPresetID: UUID
     @State private var draftPowerPolicy: PowerPolicy
     @State private var previewSize: PreviewWidgetSize = .medium
     #if os(macOS)
     @State private var launchAtLogin: Bool = LaunchAtLoginManager.isEnabled
+    @State private var newCustomActionName = ""
+    @State private var newCustomActionCommand = ""
     #endif
 
     init(viewModel: ServerViewModel) {
@@ -69,24 +92,79 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             #if os(macOS)
-            HStack(spacing: 0) {
-                leftSettingsForm
-                    .frame(width: 380)
-                    .clipped()
+            VStack(spacing: 0) {
+                HStack {
+                    Picker("", selection: $selectedTab) {
+                        ForEach(SettingsTab.allCases) { tab in
+                            Text(tab.title(lang: lang)).tag(tab)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 280)
+                }
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
+
                 Divider()
-                rightStickyPreviewPane
-                    .frame(width: 400)
+
+                if selectedTab == .widget {
+                    HStack(spacing: 0) {
+                        widgetSettingsForm
+                            .frame(width: 380)
+                            .clipped()
+                        Divider()
+                        rightStickyPreviewPane
+                            .frame(width: 400)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        appSettingsForm
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Divider()
+                        HStack(spacing: 12) {
+                            Spacer()
+                            Button(L10n.t(.cancel, lang: lang)) {
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
+
+                            Button(L10n.t(.apply, lang: lang)) {
+                                applyAndDismiss()
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(Color.primary.opacity(0.03))
+                    }
+                }
             }
-            .frame(width: 780, height: 560)
+            .frame(width: 780, height: 600)
             #else
-            leftSettingsForm
+            widgetSettingsForm
             #endif
         }
     }
 
-    // MARK: - Left Scrollable Settings Form
+    private func applyAndDismiss() {
+        draft.activePresetID = selectedPresetID
+        draft.syncTopLevelFromActivePreset()
+        viewModel.saveSettings(draft)
+        if var active = viewModel.activeServer, active.powerPolicy != draftPowerPolicy {
+            active.powerPolicy = draftPowerPolicy
+            try? viewModel.saveServer(active, secret: nil)
+        }
+        #if os(macOS)
+        LaunchAtLoginManager.setEnabled(launchAtLogin)
+        #endif
+        dismiss()
+    }
 
-    private var leftSettingsForm: some View {
+    // MARK: - Widget Settings Form
+
+    private var widgetSettingsForm: some View {
         let preset = currentPresetBinding
 
         return Form {
@@ -234,7 +312,15 @@ struct SettingsView: View {
                 Toggle(L10n.t(.showReboot, lang: lang), isOn: preset.showRebootButton)
                 Toggle(L10n.t(.showShutdown, lang: lang), isOn: preset.showShutdownButton)
             }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(L10n.t(.settings, lang: lang))
+    }
 
+    // MARK: - App Settings Form (Quick Actions, Units, Menu Bar, Alerts, Backup)
+
+    private var appSettingsForm: some View {
+        Form {
             // Global Settings & Units
             Section(L10n.t(.unitsSection, lang: lang)) {
                 Picker(L10n.t(.language, lang: lang), selection: $draft.language) {
@@ -281,6 +367,58 @@ struct SettingsView: View {
             }
 
             #if os(macOS)
+            Section(lang == .ru ? "Быстрые команды (только в приложении)" : lang == .uk ? "Швидкі команди (лише в застосунку)" : lang == .de ? "Schnellaktionen (nur App)" : "Quick Actions (App Only)") {
+                ForEach(QuickActionOption.allCases) { option in
+                    Toggle(isOn: Binding(
+                        get: { draft.enabledQuickActions.contains(option) },
+                        set: { on in
+                            if on { draft.enabledQuickActions.insert(option) }
+                            else { draft.enabledQuickActions.remove(option) }
+                        }
+                    )) {
+                        Label(option.title(lang: lang), systemImage: option.systemImage)
+                    }
+                }
+
+                Divider()
+
+                ForEach(draft.customQuickActions) { item in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name).font(.subheadline.weight(.medium))
+                            Text(item.command)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Button(role: .destructive) {
+                            draft.customQuickActions.removeAll { $0.id == item.id }
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField(lang == .ru ? "Название (напр. Backup)" : "Name (e.g. Backup)", text: $newCustomActionName)
+                    TextField(lang == .ru ? "SSH-команда" : "SSH command", text: $newCustomActionCommand)
+                    Button {
+                        let name = newCustomActionName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cmd = newCustomActionCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !name.isEmpty, !cmd.isEmpty else { return }
+                        draft.customQuickActions.append(CustomQuickAction(name: name, command: cmd))
+                        newCustomActionName = ""
+                        newCustomActionCommand = ""
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(newCustomActionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || newCustomActionCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+
             Section(L10n.t(.menuBarSection, lang: lang)) {
                 Toggle(L10n.t(.showMenuBar, lang: lang), isOn: $draft.showMenuBarExtra)
                 if draft.showMenuBarExtra {
@@ -382,17 +520,7 @@ struct SettingsView: View {
                 .buttonStyle(.bordered)
 
                 Button(L10n.t(.apply, lang: lang)) {
-                    draft.activePresetID = selectedPresetID
-                    draft.syncTopLevelFromActivePreset()
-                    viewModel.saveSettings(draft)
-                    if var active = viewModel.activeServer, active.powerPolicy != draftPowerPolicy {
-                        active.powerPolicy = draftPowerPolicy
-                        try? viewModel.saveServer(active, secret: nil)
-                    }
-                    #if os(macOS)
-                    LaunchAtLoginManager.setEnabled(launchAtLogin)
-                    #endif
-                    dismiss()
+                    applyAndDismiss()
                 }
                 .buttonStyle(.borderedProminent)
             }

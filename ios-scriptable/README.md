@@ -29,3 +29,5 @@ Create a Shortcut in Apple **Shortcuts** named **`RackPulse Power`**:
    - Method: `POST`
    - Header: `Authorization: Bearer <YOUR_RACKPULSE_TOKEN>`
    *(Or use Shortcuts' built-in **Run Script Over SSH** action if you prefer agentless SSH power commands!)*
+
+> **Tip (Wake-on-LAN):** If you power off your server and want to wake it via WoL from RackPulse (on the same LAN), make sure BIOS WoL is enabled **and** `wakeonlan: true` is set in Netplan (Ubuntu Server) / `Wake-on: g` in `ethtool` — see the full [Wake-on-LAN setup & troubleshooting guide](../README.md#wake-on-lan-wol-how-it-works-setup--caveats).

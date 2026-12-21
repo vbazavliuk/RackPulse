@@ -134,6 +134,8 @@ struct ServerDetailView: View {
     @Bindable var viewModel: ServerViewModel
     @State private var powerPolicy: PowerPolicy
     @State private var macAddressText: String
+    @State private var sshUserText: String
+    @State private var webURLText: String
     @State private var exportedURI: String?
     @State private var expandedDiskIDs: Set<String> = []
 
@@ -142,6 +144,8 @@ struct ServerDetailView: View {
         self.viewModel = viewModel
         self._powerPolicy = State(initialValue: server.powerPolicy)
         self._macAddressText = State(initialValue: server.macAddress ?? "")
+        self._sshUserText = State(initialValue: server.username ?? server.sshFallback?.username ?? "")
+        self._webURLText = State(initialValue: server.webURL ?? "")
     }
 
     private var lang: AppLanguage { viewModel.lang }
@@ -174,10 +178,14 @@ struct ServerDetailView: View {
                     kpiGrid(m)
                 }
 
-                // Centered Power Controls
-                if server.canTriggerPower {
-                    powerCard
+                // Centered Power Controls (Refresh/Ping/Wake always visible; Reboot/Shutdown gated by powerPolicy)
+                powerCard
+
+                #if os(macOS)
+                if !viewModel.settings.enabledQuickActions.isEmpty || !viewModel.settings.customQuickActions.isEmpty {
+                    quickActionsCard
                 }
+                #endif
 
                 // Live Swift Charts
                 VStack(alignment: .leading, spacing: 10) {
@@ -312,59 +320,153 @@ struct ServerDetailView: View {
     }
 
     private var powerCard: some View {
-            HStack(spacing: 14) {
-                Spacer(minLength: 0)
-                if metrics?.isOnline == false, let mac = server.macAddress, !mac.isEmpty {
-                    Button {
-                        viewModel.wakeServer(server)
-                    } label: {
-                        Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green)
+        HStack(spacing: 12) {
+            Spacer(minLength: 0)
+
+            Button {
+                Task { await viewModel.refreshAll() }
+            } label: {
+                if viewModel.isRefreshing {
+                    ProgressView().controlSize(.small)
+                        .frame(minWidth: 110)
+                        .padding(.vertical, 6)
                 } else {
-                    Button {
-                        Task { await viewModel.runPingTest(on: server) }
-                    } label: {
-                        Label(L10n.t(.pingTest, lang: lang), systemImage: "antenna.radiowaves.left.and.right")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minWidth: 130)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.teal)
-
-                    Button {
-                        viewModel.pendingPowerConfirm = (server, .reboot)
-                    } label: {
-                        Label(L10n.t(.reboot, lang: lang), systemImage: "arrow.clockwise.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minWidth: 130)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
-
-                    Button {
-                        viewModel.pendingPowerConfirm = (server, .shutdown)
-                    } label: {
-                        Label(L10n.t(.shutdown, lang: lang), systemImage: "power.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minWidth: 130)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
+                    Label(L10n.t(.refresh, lang: lang), systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 110)
+                        .padding(.vertical, 6)
                 }
-                Spacer(minLength: 0)
             }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
+            .disabled(viewModel.isRefreshing)
+
+            Button {
+                Task { await viewModel.runPingTest(on: server) }
+            } label: {
+                Label(L10n.t(.pingTest, lang: lang), systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minWidth: 110)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.teal)
+
+            if metrics?.isOnline == false, let mac = server.macAddress, !mac.isEmpty {
+                Button {
+                    viewModel.wakeServer(server)
+                } label: {
+                    Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 130)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+            }
+
+            if server.canTriggerPower {
+                Button {
+                    viewModel.pendingPowerConfirm = (server, .reboot)
+                } label: {
+                    Label(L10n.t(.reboot, lang: lang), systemImage: "arrow.clockwise.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 110)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+
+                Button {
+                    viewModel.pendingPowerConfirm = (server, .shutdown)
+                } label: {
+                    Label(L10n.t(.shutdown, lang: lang), systemImage: "power.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 110)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+            }
+
+            Spacer(minLength: 0)
+        }
         .padding(14)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
+
+    #if os(macOS)
+    private var quickActionsCard: some View {
+        let enabled = viewModel.settings.enabledQuickActions
+        let customs = viewModel.settings.customQuickActions
+        let columns = [GridItem(.adaptive(minimum: 148), spacing: 8)]
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(
+                lang == .ru ? "Быстрые команды" : lang == .uk ? "Швидкі команди" : lang == .de ? "Schnellaktionen" : "Quick Actions",
+                systemImage: "bolt.square"
+            )
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                ForEach(QuickActionOption.allCases.filter { enabled.contains($0) }) { option in
+                    if option != .copyMAC || !(server.macAddress ?? "").isEmpty {
+                        Button {
+                            runQuickAction(option)
+                        } label: {
+                            Label(option.title(lang: lang), systemImage: option.systemImage)
+                                .font(.caption.weight(.medium))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+                ForEach(customs) { action in
+                    Button {
+                        viewModel.openSSHTerminal(for: server, command: action.command)
+                    } label: {
+                        Label(action.name, systemImage: action.systemImage)
+                            .font(.caption.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding(14)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+
+    private func runQuickAction(_ option: QuickActionOption) {
+        switch option {
+        case .sshTerminal:
+            viewModel.openSSHTerminal(for: server)
+        case .copyHost:
+            viewModel.copyToClipboard(server.host, label: "IP")
+        case .copyMAC:
+            if let mac = server.macAddress, !mac.isEmpty {
+                viewModel.copyToClipboard(mac, label: "MAC")
+            }
+        case .openWebUI:
+            viewModel.openWebUI(for: server)
+        case .restartAgent:
+            viewModel.openSSHTerminal(for: server, command: "sudo systemctl restart rackpulse-agent && sudo systemctl status rackpulse-agent --no-pager")
+        case .dockerStatus:
+            viewModel.openSSHTerminal(for: server, command: "docker ps -a --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'; echo; read -n 1 -s -r -p 'Press any key to close...'")
+        case .journalErrors:
+            viewModel.openSSHTerminal(for: server, command: "sudo journalctl -p err -n 50 --no-pager; echo; read -n 1 -s -r -p 'Press any key to close...'")
+        case .diskCleanup:
+            viewModel.openSSHTerminal(for: server, command: "docker system prune -f && sudo journalctl --vacuum-time=7d; echo; read -n 1 -s -r -p 'Press any key to close...'")
+        case .checkUpdates:
+            viewModel.openSSHTerminal(for: server, command: "apt list --upgradable 2>/dev/null; echo; read -n 1 -s -r -p 'Press any key to close...'")
+        }
+    }
+    #endif
 
     private func disksCard(disks: [DiskVolume], aggregateUsed: UInt64, aggregateTotal: UInt64, aggregatePct: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -489,22 +591,40 @@ struct ServerDetailView: View {
             infoRow("Backend", server.backend.displayName)
 
             HStack(spacing: 6) {
+                Text(lang == .ru ? "SSH пользователь" : lang == .uk ? "SSH користувач" : lang == .de ? "SSH-Benutzer" : "SSH User")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                TextField("user", text: $sshUserText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption.monospaced())
+                    .frame(maxWidth: 165)
+                    .onSubmit { saveConnectionFields() }
+            }
+
+            HStack(spacing: 6) {
+                Text("Web UI URL")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                TextField("http://\(server.host):9000", text: $webURLText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption.monospaced())
+                    .frame(maxWidth: 165)
+                    .onSubmit { saveConnectionFields() }
+            }
+
+            HStack(spacing: 6) {
                 Text(L10n.t(.macAddress, lang: lang)).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 TextField("AA:BB:CC:DD:EE:FF", text: $macAddressText)
                     .textFieldStyle(.roundedBorder)
                     .font(.caption.monospaced())
                     .frame(maxWidth: 165)
-                    .onSubmit {
-                        var updated = server
-                        updated.macAddress = macAddressText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        try? viewModel.saveServer(updated, secret: nil)
-                    }
+                    .onSubmit { saveConnectionFields() }
                 if !macAddressText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button {
+                        saveConnectionFields()
                         var updated = server
                         updated.macAddress = macAddressText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        try? viewModel.saveServer(updated, secret: nil)
                         viewModel.wakeServer(updated)
                     } label: {
                         Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
@@ -514,6 +634,16 @@ struct ServerDetailView: View {
                     .tint(.green)
                     .controlSize(.mini)
                 }
+            }
+
+            HStack {
+                Spacer()
+                Button(L10n.t(.save, lang: lang), systemImage: "checkmark.circle") {
+                    saveConnectionFields()
+                    viewModel.statusBanner = lang == .ru ? "Параметры подключения сохранены." : lang == .uk ? "Параметри підключення збережено." : "Connection settings saved."
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
             }
 
             HStack(spacing: 10) {
@@ -558,6 +688,17 @@ struct ServerDetailView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func saveConnectionFields() {
+        var updated = server
+        let mac = macAddressText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let user = sshUserText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let web = webURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.macAddress = mac.isEmpty ? nil : mac
+        updated.username = user.isEmpty ? nil : user
+        updated.webURL = web.isEmpty ? nil : web
+        try? viewModel.saveServer(updated, secret: nil)
     }
 
     private func infoRow(_ label: String, _ value: String) -> some View {
