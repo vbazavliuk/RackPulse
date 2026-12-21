@@ -19,7 +19,7 @@
 
 - **Zero cloud, zero accounts, zero telemetry** — your server list stays locally on your device, and credentials stay in Apple Keychain / `0600` local storage.
 - **No \$99/year Apple Developer subscription required**:
-  - **macOS**: Download the ready-to-run `RackPulse-v0.1.0-macOS.dmg` from Releases (or build locally for free forever).
+  - **macOS**: Download the ready-to-run `RackPulse-v0.1.1-macOS.dmg` from Releases (or build locally for free forever).
   - **iPhone (Zero-Expiry)**: Use the bundled [`ios-scriptable/`](ios-scriptable/) widget with the free **Scriptable** App Store app + Apple Shortcuts — works forever with no 7-day sideload expiry.
   - **iPhone (Full Native WidgetKit)**: Build or sideload the universal SwiftUI app via Xcode or SideStore.
 
@@ -29,24 +29,27 @@
 
 ### Native Widgets (Small, Medium, Large) & Multi-Widget Presets
 - **Multi-Widget Presets**: Create unlimited visual presets (for example, *Main* with CPU/RAM/Disk and *Network* with Network + Ping) and assign a different preset & server to every widget instance via **Edit Widget**.
-- **4 Graphic Styles**: **Numbers**, **Progress Bars**, **Circular Rings**, and **Mini Sparklines** — any subset of metrics (even Network-only!) renders cleanly in Small, Medium, and Large.
+- **4 Graphic Styles & 4 Themes**: **Numbers**, **Progress Bars**, **Circular Rings**, and **Mini Sparklines** paired with **Obsidian Emerald**, **Apple Native**, **OLED Black**, and **Amber Terminal** themes (with matching vibrant gradients and rim glow).
+- **Custom Metric Order & Units**: Reorder metrics (`↑` / `↓`) per preset, choose `°C / °F`, `MB/s / Mbps`, and select **Ping Display Mode** (*Internet only*, *Server only*, or *Both*).
 - **Adaptive Buttons**: Independently toggle **Refresh**, **Ping / Internet Test**, **Reboot**, and **Shutdown** — plus a **Compact Corner Buttons** mode that moves all action buttons into circular corner icons so charts & rings automatically expand.
 - **Live Ping & Internet Badge**: Tap **Ping** directly on the widget to measure both server latency and the server's outbound internet connectivity (`1.1.1.1` / `8.8.8.8`), displayed immediately in the widget header.
 - **Interactive Multi-Server Picker**: Switch servers directly inside the widget (`Select → Confirm`) or via Edit Widget.
 
 ### Interactive Dashboard (`Swift Charts`) & macOS Menu Bar
 - **Tap any widget** to jump straight to that server's live dashboard.
-- **Scrubbable Live Graphs**: Hover or drag across **CPU, RAM, CPU Temperature, and Network RX/TX** charts with `15m / 1h / 6h / 24h` windows, exact timestamps, and `min / avg / max` stats.
+- **Scrubbable Live Graphs**: Hover or drag across smooth monotone **CPU, RAM, Disk, CPU Temperature, and Network RX/TX** charts with `15m / 1h / 6h / 24h` windows, exact timestamps, and `min / avg / max` stats.
 - **Multi-Disk & S.M.A.R.T. Health**: Aggregate usage across all mounted disks by default, expandable per-volume details (device, filesystem, free/used/total, SMART status & NVMe temp), and 1-click **Pin to Widget** (`📌`) for any specific mount point.
 - **Dual-Click macOS Menu Bar**: Left-click opens a live mini-widget popover; right-click opens a native context menu (Open, Settings, Refresh, **Launch at Login**, Quit). Optional — disable in Settings if you only want Desktop widgets.
+- **Threshold Alerts & JSON Backup**: Local notifications when CPU / RAM / Disk / Temperature exceed your thresholds (or when a server goes offline), plus one-click Export / Import of all server profiles & presets.
 - **Clean Dock**: Hides from Dock and `⌘Tab` when closed (`LSUIElement`), appearing only when the main window or Settings Studio is open.
 - **Split-View Settings Studio**: Scrollable settings on the left, fixed live Small/Medium/Large widget preview on the right before you hit **Apply**.
 - **4 Languages**: `English`, `Русский`, `Українська`, `Deutsch`.
 
-### Safe Power Controls (Per-Server Policy)
-- **2-Step In-Widget (`Arm → Confirm`, 8s TTL)**: First tap arms the button into a red/orange confirmation bar; second tap within 8 seconds executes. Accidental taps never reboot your server.
+### Safe Power Controls & Offline Wake-on-LAN
+- **2-Step In-Widget (`Arm → Confirm`, 8s TTL)**: First tap arms the button into a full-widget confirmation screen; second tap within 8 seconds executes. Accidental taps never reboot your server.
 - **Face ID / Touch ID**: Opens an authenticated confirmation sheet in the app.
 - **Read-Only**: Hides all power controls for critical hosts.
+- **Smart Wake-on-LAN (WoL)**: Hidden while the server is online; automatically appears as a full-card **Wake Server** button on the widget (and full-width in the app) only when the server is offline and has a MAC address configured.
 
 ---
 
@@ -130,10 +133,109 @@ All protected endpoints require `Authorization: Bearer <RACKPULSE_TOKEN>` (verif
 
 ---
 
+## Wake-on-LAN (WoL): How It Works, Setup & Caveats
+
+RackPulse includes built-in **Wake-on-LAN** to power on an offline server directly from the Desktop Widget or the App.
+
+### How It Works in RackPulse
+- When you tap **Wake Server**, RackPulse constructs a standard **102-byte Magic Packet** (`6 × 0xFF` followed by `16 × MAC address`) and broadcasts it over **UDP port `9`** (`255.255.255.255:9` with `SO_BROADCAST`).
+- **Smart visibility**: The **Wake Server** button is intentionally **hidden while the server is online**. It automatically appears as a full-card button on the widget (and full-width in the app) **only when the server is Offline** *and* a valid MAC address (`AA:BB:CC:DD:EE:FF`) is configured in that server's settings.
+
+### Important Caveats & Why WoL Might Not Work
+
+> [!WARNING]
+> Wake-on-LAN is a **Layer 2 (local Ethernet)** hardware feature, not an internet/VPN protocol. Please check every requirement below before relying on it:
+
+1. **Same Local Network (LAN) Only — Does NOT Work Over Tailscale / VPN / Internet**
+   - Magic Packets are Layer 2 broadcast frames. Routers and VPN tunnels (Tailscale, WireGuard, OpenVPN) **do not forward** `255.255.255.255` broadcasts across subnets.
+   - Your Mac/iPhone **must be connected to the same local LAN/Wi-Fi** as the server when tapping **Wake Server**.
+   - *Remote wake workaround*: If you are away from home, wake the server via your router's built-in WoL page (e.g., MikroTik, OpenWrt, UniFi, ASUS, Fritz!Box) or via another always-on LAN device (like a Raspberry Pi) over Tailscale/SSH: `wakeonlan AA:BB:CC:DD:EE:FF`.
+
+2. **Use a Static / Hardcoded LAN IP (DHCP Reservation) + Wired Ethernet MAC**
+   - Always configure a **Static DHCP Lease** (or hardcoded static IP, e.g. `192.168.1.110`) on your router for the server's Ethernet MAC address. While the Magic Packet itself targets the MAC address, a fixed LAN IP ensures RackPulse and your router can reliably reach the server immediately after boot and avoids ARP/subnet issues.
+   - **Wired Ethernet is required**: Almost all Wi-Fi cards power down completely in S5 (shutdown) state and ignore Magic Packets. Use the MAC address of your wired NIC (`enp*` / `eth*`), **not** `wlan0`, `docker0`, or `tailscale0`.
+
+3. **macOS & iOS Local Network Permission Is Required**
+   - On macOS Sequoia (15+) and iOS 17+, the OS blocks UDP broadcasts (`SO_BROADCAST`) unless the app has **Local Network** permission.
+   - If WoL fails silently on macOS, open **System Settings → Privacy & Security → Local Network** and make sure **RackPulse** is toggled **ON** (then restart RackPulse).
+
+4. **BIOS / UEFI & Power State Gotchas**
+   - Enable **Wake on PCI-E**, **Power On by LAN**, or **PME Event Wake Up** in BIOS/UEFI.
+   - **Disable `ErP Ready` / `EuP` / `Deep Sleep` in BIOS** — ErP cuts 5V standby power to the NIC when powered off, which completely breaks WoL.
+   - **After a power outage (AC loss)**: Many motherboards will *not* wake via WoL after losing AC power until the machine is powered on once normally and shut down cleanly (`systemctl poweroff`).
+   - **Check NIC link LED**: When the server is shut down, the Ethernet port LED on the server/switch should still glow or blink amber/green. If it is completely dark, BIOS or Linux disabled NIC standby power.
+
+5. **Router AP Isolation & VLANs**
+   - If your Wi-Fi has **AP / Client Isolation** enabled, or if your Mac is on a different VLAN than the server, UDP broadcasts from Wi-Fi will not reach the wired server.
+
+### Step-by-Step Linux Server Setup
+
+1. **Find your wired Ethernet interface name and MAC address:**
+   ```bash
+   ip -br link show
+   # Example output:
+   # enp2s0   UP   aa:bb:cc:dd:ee:ff <BROADCAST,MULTICAST,UP,LOWER_UP>
+   ```
+   Copy that MAC address (`aa:bb:cc:dd:ee:ff`) into **RackPulse → Edit Server → MAC Address (Wake-on-LAN)**.
+
+2. **Check if your NIC supports WoL and enable it (`g` = MagicPacket):**
+   ```bash
+   sudo apt install -y ethtool   # Debian/Ubuntu
+   sudo ethtool enp2s0 | grep -i wake-on
+   # Look for:
+   #   Supports Wake-on: pumbg   (must contain 'g')
+   #   Wake-on: g                (if it says 'd', WoL is currently disabled!)
+
+   # Enable immediately (until next reboot):
+   sudo ethtool -s enp2s0 wol g
+   ```
+
+3. **Make `wol g` persistent across reboots** *(Linux resets it to `d` on boot by default!)*:
+   - **Option 1 — `systemd` service (works on any Linux distro):**
+     ```bash
+     sudo tee /etc/systemd/system/wol@.service >/dev/null <<'EOF'
+     [Unit]
+     Description=Enable Wake-on-LAN for %i
+     After=network.target
+
+     [Service]
+     Type=oneshot
+     ExecStart=/usr/sbin/ethtool -s %i wol g
+
+     [Install]
+     WantedBy=multi-user.target
+     EOF
+
+     sudo systemctl daemon-reload
+     sudo systemctl enable --now wol@enp2s0
+     ```
+   - **Option 2 — NetworkManager (`nmcli`):**
+     ```bash
+     nmcli connection modify "Wired connection 1" 802-3-ethernet.wake-on-lan magic
+     ```
+   - **Option 3 — Netplan (`/etc/netplan/*.yaml`):**
+     ```yaml
+     network:
+       version: 2
+       ethernets:
+         enp2s0:
+           wakeonlan: true
+     ```
+     Then run `sudo netplan apply`.
+
+### Troubleshooting WoL
+While the server is still **online**, verify that Magic Packets from your Mac actually reach the server's Ethernet port:
+```bash
+sudo tcpdump -i enp2s0 -n -x udp port 9
+```
+If you see a 102-byte UDP packet starting with `ffff ffff ffff` followed by your MAC address repeated 16 times, your network and macOS permissions are working — any remaining issue is in BIOS (`ErP` / `Wake on LAN`) or `ethtool` persistence.
+
+---
+
 ## Installing the App
 
 ### macOS (Prebuilt Release or Source)
-1. **Prebuilt**: Download `RackPulse-v0.1.0-macOS.dmg` from [GitHub Releases](https://github.com/vbazavliuk/RackPulse/releases), drag **RackPulse** to **Applications**, and open it. *(If macOS Gatekeeper warns about an ad-hoc open-source build, right-click → Open or run `xattr -cr /Applications/RackPulse.app`.)*
+1. **Prebuilt**: Download `RackPulse-v0.1.1-macOS.dmg` from [GitHub Releases](https://github.com/vbazavliuk/RackPulse/releases), drag **RackPulse** to **Applications**, and open it. *(If macOS Gatekeeper warns about an ad-hoc open-source build, right-click → Open or run `xattr -cr /Applications/RackPulse.app`.)*
 2. **From Source**:
    ```bash
    brew install xcodegen
