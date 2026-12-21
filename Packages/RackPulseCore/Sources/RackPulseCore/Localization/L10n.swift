@@ -33,6 +33,7 @@ public enum L10nKey: String, Sendable {
     case selectServer, widgetDisk, allDisks, launchAtLogin
     case pingTest, showPing, widgetPreview, netOK, netDown, compactButtons
     case styleNumbers, widgetPresets, newPreset, apply, presetName
+    case pingDisplayMode, pingInternetOnly, pingServerOnly, pingBoth
 }
 
 public enum L10n {
@@ -93,7 +94,9 @@ public enum L10n {
         .widgetPreview: "Widget Preview", .netOK: "Net OK", .netDown: "No Net",
         .compactButtons: "Compact Corner Buttons",
         .styleNumbers: "Numbers", .widgetPresets: "Widget Presets",
-        .newPreset: "New Preset", .apply: "Apply", .presetName: "Preset Name"
+        .newPreset: "New Preset", .apply: "Apply", .presetName: "Preset Name",
+        .pingDisplayMode: "Ping Display", .pingInternetOnly: "Internet Ping Only",
+        .pingServerOnly: "Server Ping Only", .pingBoth: "Both (Server / Internet)"
     ]
 
     private static let ru: [L10nKey: String] = [
@@ -125,7 +128,9 @@ public enum L10n {
         .widgetPreview: "Предпросмотр виджета", .netOK: "Инет OK", .netDown: "Нет инета",
         .compactButtons: "Миниатюрные кнопки в углу",
         .styleNumbers: "Цифры", .widgetPresets: "Пресеты виджетов",
-        .newPreset: "Новый пресет", .apply: "Применить", .presetName: "Название пресета"
+        .newPreset: "Новый пресет", .apply: "Применить", .presetName: "Название пресета",
+        .pingDisplayMode: "Отображение пинга", .pingInternetOnly: "Только интернет сервера",
+        .pingServerOnly: "Только до сервера", .pingBoth: "Оба (Сервер / Интернет)"
     ]
 
     private static let uk: [L10nKey: String] = [
@@ -157,7 +162,9 @@ public enum L10n {
         .widgetPreview: "Попередній перегляд", .netOK: "Інет OK", .netDown: "Немає інету",
         .compactButtons: "Мініатюрні кнопки в кутку",
         .styleNumbers: "Цифри", .widgetPresets: "Пресети віджетів",
-        .newPreset: "Новий пресет", .apply: "Застосувати", .presetName: "Назва пресета"
+        .newPreset: "Новий пресет", .apply: "Застосувати", .presetName: "Назва пресета",
+        .pingDisplayMode: "Відображення пінгу", .pingInternetOnly: "Лише інтернет сервера",
+        .pingServerOnly: "Лише до сервера", .pingBoth: "Обидва (Сервер / Інтернет)"
     ]
 
     private static let de: [L10nKey: String] = [
@@ -189,6 +196,8 @@ public enum L10n {
         .widgetPreview: "Widget-Vorschau", .netOK: "Netz OK", .netDown: "Kein Netz",
         .compactButtons: "Kompakte Eck-Buttons",
         .styleNumbers: "Zahlen", .widgetPresets: "Widget-Presets",
-        .newPreset: "Neues Preset", .apply: "Anwenden", .presetName: "Preset-Name"
+        .newPreset: "Neues Preset", .apply: "Anwenden", .presetName: "Preset-Name",
+        .pingDisplayMode: "Ping-Anzeige", .pingInternetOnly: "Nur Internet-Ping",
+        .pingServerOnly: "Nur Server-Ping", .pingBoth: "Beide (Server / Internet)"
     ]
 }

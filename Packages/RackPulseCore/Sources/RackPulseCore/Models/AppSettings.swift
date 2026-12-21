@@ -44,6 +44,22 @@ public enum WidgetMetricOption: String, Codable, CaseIterable, Identifiable, Has
     }
 }
 
+public enum PingDisplayMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case internet
+    case server
+    case both
+
+    public var id: String { rawValue }
+
+    public func title(lang: AppLanguage) -> String {
+        switch self {
+        case .internet: return L10n.t(.pingInternetOnly, lang: lang)
+        case .server: return L10n.t(.pingServerOnly, lang: lang)
+        case .both: return L10n.t(.pingBoth, lang: lang)
+        }
+    }
+}
+
 public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
@@ -52,6 +68,7 @@ public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable
     public var selectedDiskMount: String?
     public var showRefreshButton: Bool
     public var showPingButton: Bool
+    public var pingDisplayMode: PingDisplayMode
     public var showRebootButton: Bool
     public var showShutdownButton: Bool
     public var compactCornerButtons: Bool
@@ -64,6 +81,7 @@ public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable
         selectedDiskMount: String? = nil,
         showRefreshButton: Bool = true,
         showPingButton: Bool = true,
+        pingDisplayMode: PingDisplayMode = .internet,
         showRebootButton: Bool = true,
         showShutdownButton: Bool = true,
         compactCornerButtons: Bool = false
@@ -75,9 +93,25 @@ public struct WidgetPreset: Codable, Equatable, Hashable, Identifiable, Sendable
         self.selectedDiskMount = selectedDiskMount
         self.showRefreshButton = showRefreshButton
         self.showPingButton = showPingButton
+        self.pingDisplayMode = pingDisplayMode
         self.showRebootButton = showRebootButton
         self.showShutdownButton = showShutdownButton
         self.compactCornerButtons = compactCornerButtons
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Default"
+        graphicStyle = try c.decodeIfPresent(WidgetGraphicStyle.self, forKey: .graphicStyle) ?? .bars
+        visibleMetrics = try c.decodeIfPresent(Set<WidgetMetricOption>.self, forKey: .visibleMetrics) ?? Set(WidgetMetricOption.allCases)
+        selectedDiskMount = try c.decodeIfPresent(String.self, forKey: .selectedDiskMount)
+        showRefreshButton = try c.decodeIfPresent(Bool.self, forKey: .showRefreshButton) ?? true
+        showPingButton = try c.decodeIfPresent(Bool.self, forKey: .showPingButton) ?? true
+        pingDisplayMode = try c.decodeIfPresent(PingDisplayMode.self, forKey: .pingDisplayMode) ?? .internet
+        showRebootButton = try c.decodeIfPresent(Bool.self, forKey: .showRebootButton) ?? true
+        showShutdownButton = try c.decodeIfPresent(Bool.self, forKey: .showShutdownButton) ?? true
+        compactCornerButtons = try c.decodeIfPresent(Bool.self, forKey: .compactCornerButtons) ?? false
     }
 
     public func shows(_ metric: WidgetMetricOption) -> Bool {

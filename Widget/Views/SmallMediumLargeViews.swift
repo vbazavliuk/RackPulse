@@ -359,23 +359,18 @@ struct SingleServerWidgetView: View {
 
                     Spacer(minLength: 2)
 
-                    if (preset.showPingButton || preset.shows(.latency)), let ms = metrics.latencyMs {
-                        HStack(spacing: 2) {
-                            if let netOK = metrics.internetOnline {
+                    if (preset.showPingButton || preset.shows(.latency)),
+                       (metrics.latencyMs != nil || metrics.internetLatencyMs != nil) {
+                        HStack(spacing: 3) {
+                            if preset.pingDisplayMode != .server, let netOK = metrics.internetOnline {
                                 Image(systemName: netOK ? "globe" : "wifi.slash")
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundStyle(netOK ? .green : .red)
-                                if family != .systemSmall, let netMs = metrics.internetLatencyMs, netOK {
-                                    Text("\(ms)·\(netMs)ms")
-                                } else {
-                                    Text("\(ms)ms")
-                                }
-                            } else {
-                                Text("\(ms)ms")
                             }
+                            Text(pingBadgeText(metrics: metrics, mode: preset.pingDisplayMode, isSmall: family == .systemSmall))
                         }
                         .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(metrics.internetOnline == false ? .red : .secondary)
+                        .foregroundStyle(metrics.internetOnline == false && preset.pingDisplayMode != .server ? .red : .secondary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(Color.primary.opacity(0.06), in: Capsule())
@@ -416,6 +411,24 @@ struct SingleServerWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .widgetURL(URL(string: "rackpulse://server/\(server.id.uuidString)"))
+        }
+    }
+
+    private func pingBadgeText(metrics: ServerMetrics, mode: PingDisplayMode, isSmall: Bool) -> String {
+        switch mode {
+        case .internet:
+            if metrics.internetOnline == false { return "No Net" }
+            if let netMs = metrics.internetLatencyMs { return "\(netMs) ms" }
+            if let ms = metrics.latencyMs { return "\(ms) ms" }
+            return "—"
+        case .server:
+            return metrics.latencyMs.map { "\($0) ms" } ?? "—"
+        case .both:
+            let srv = metrics.latencyMs.map { "\($0)" } ?? "—"
+            if let netMs = metrics.internetLatencyMs, metrics.internetOnline == true {
+                return isSmall ? "\(netMs) ms" : "\(srv) / \(netMs) ms"
+            }
+            return "\(srv) ms"
         }
     }
 }

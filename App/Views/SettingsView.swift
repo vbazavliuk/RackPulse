@@ -183,6 +183,14 @@ struct SettingsView: View {
                 Toggle(L10n.t(.compactButtons, lang: lang), isOn: preset.compactCornerButtons)
                 Toggle(L10n.t(.showRefresh, lang: lang), isOn: preset.showRefreshButton)
                 Toggle(L10n.t(.showPing, lang: lang), isOn: preset.showPingButton)
+                if preset.wrappedValue.showPingButton || preset.wrappedValue.shows(.latency) {
+                    Picker(L10n.t(.pingDisplayMode, lang: lang), selection: preset.pingDisplayMode) {
+                        ForEach(PingDisplayMode.allCases) { mode in
+                            Text(mode.title(lang: lang)).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
                 Toggle(L10n.t(.showReboot, lang: lang), isOn: preset.showRebootButton)
                 Toggle(L10n.t(.showShutdown, lang: lang), isOn: preset.showShutdownButton)
             }
@@ -328,9 +336,19 @@ private struct SettingsWidgetPreviewCard: View {
                 Text(serverName).font(.caption.bold()).lineLimit(1)
                 Spacer()
                 if (preset.showPingButton || preset.shows(.latency)), let ms = metrics.latencyMs {
-                    HStack(spacing: 2) {
-                        Image(systemName: "globe").font(.system(size: 8, weight: .bold)).foregroundStyle(.green)
-                        Text(size == .small ? "\(ms)ms" : "\(ms)·\(metrics.internetLatencyMs ?? 6)ms")
+                    let netMs = metrics.internetLatencyMs ?? 6
+                    HStack(spacing: 3) {
+                        if preset.pingDisplayMode != .server {
+                            Image(systemName: "globe").font(.system(size: 8, weight: .bold)).foregroundStyle(.green)
+                        }
+                        switch preset.pingDisplayMode {
+                        case .internet:
+                            Text("\(netMs) ms")
+                        case .server:
+                            Text("\(ms) ms")
+                        case .both:
+                            Text(size == .small ? "\(netMs) ms" : "\(ms) / \(netMs) ms")
+                        }
                     }
                     .font(.system(size: 8.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
