@@ -118,14 +118,22 @@ struct DynamicWidgetBodyView: View {
 
         return VStack(spacing: family == .systemLarge ? 8 : 4) {
             if !pctItems.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(pctItems) { metric in
-                        MetricRingView(
-                            label: metricTitle(metric),
-                            percent: percentValue(metric) ?? 0,
-                            subtitle: showRingSubtitles ? secondaryValue(metric) : nil,
-                            size: ringSize
-                        )
+                if family == .systemSmall && pctItems.count >= 2 {
+                    let ringPalette: [Color] = [.green, .cyan, .orange]
+                    let ringData = pctItems.enumerated().map { idx, m in
+                        (label: metricTitle(m), percent: percentValue(m) ?? 0, color: ringPalette[idx % ringPalette.count])
+                    }
+                    ConcentricRingsWidgetView(items: ringData, diameter: hasOthers ? 92 : 110)
+                } else {
+                    HStack(spacing: 8) {
+                        ForEach(pctItems) { metric in
+                            MetricRingView(
+                                label: metricTitle(metric),
+                                percent: percentValue(metric) ?? 0,
+                                subtitle: showRingSubtitles ? secondaryValue(metric) : nil,
+                                size: ringSize
+                            )
+                        }
                     }
                 }
             }
@@ -267,6 +275,18 @@ struct DynamicWidgetBodyView: View {
     }
 
     private func metricColor(_ m: WidgetMetricOption) -> Color {
+        if preset.graphicStyle == .sparklines {
+            switch m {
+            case .cpu: return Color(red: 0.19, green: 0.84, blue: 0.45) // Emerald
+            case .ram: return Color(red: 0.20, green: 0.80, blue: 0.96) // Cyan
+            case .disk: return .orange
+            case .temp: return .orange
+            case .network: return .teal
+            case .load: return .purple
+            case .uptime: return .secondary
+            case .latency: return metrics.internetOnline == false ? .red : .green
+            }
+        }
         switch m {
         case .cpu: return WidgetColors.severity(metrics.cpuUsagePercent)
         case .ram: return WidgetColors.severity(metrics.ramUsagePercent)

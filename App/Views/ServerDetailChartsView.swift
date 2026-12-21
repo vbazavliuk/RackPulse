@@ -70,17 +70,10 @@ struct ServerChartsSection: View {
                 }
                 .padding(.vertical, 12)
             } else {
+                // Combined Hero Multi-Series Chart (CPU Cyan + RAM Purple + Disk Orange)
+                combinedHeroChart
+
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14)], spacing: 14) {
-                    percentChart(
-                        title: L10n.t(.cpu, lang: lang),
-                        color: .blue,
-                        value: \.cpuPercent
-                    )
-                    percentChart(
-                        title: L10n.t(.ram, lang: lang),
-                        color: .purple,
-                        value: \.ramPercent
-                    )
                     if points.contains(where: { $0.cpuTempCelsius != nil }) {
                         tempChart()
                     }
@@ -92,6 +85,91 @@ struct ServerChartsSection: View {
         }
         .task(id: server.id) {
             await viewModel.loadHistory(for: server, window: selectedWindow)
+        }
+    }
+
+    private var combinedHeroChart: some View {
+        let activeCPU = hoveredPoint?.cpuPercent ?? points.last?.cpuPercent ?? 0
+        let activeRAM = hoveredPoint?.ramPercent ?? points.last?.ramPercent ?? 0
+        let activeDisk = hoveredPoint?.diskPercent ?? points.last?.diskPercent ?? 0
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                legendDot(L10n.t(.cpu, lang: lang), String(format: "%.1f%%", activeCPU), color: .cyan)
+                legendDot(L10n.t(.ram, lang: lang), String(format: "%.1f%%", activeRAM), color: .purple)
+                legendDot(L10n.t(.disk, lang: lang), String(format: "%.1f%%", activeDisk), color: .orange)
+                Spacer()
+            }
+
+            Chart {
+                ForEach(points) { pt in
+                    AreaMark(x: .value("Time", pt.timestamp), y: .value("CPU", pt.cpuPercent), series: .value("Metric", "CPU"))
+                        .foregroundStyle(LinearGradient(colors: [Color.cyan.opacity(0.24), Color.cyan.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.catmullRom)
+                    LineMark(x: .value("Time", pt.timestamp), y: .value("CPU", pt.cpuPercent), series: .value("Metric", "CPU"))
+                        .foregroundStyle(.cyan)
+                        .lineStyle(StrokeStyle(lineWidth: 2.2))
+                        .interpolationMethod(.catmullRom)
+
+                    AreaMark(x: .value("Time", pt.timestamp), y: .value("RAM", pt.ramPercent), series: .value("Metric", "RAM"))
+                        .foregroundStyle(LinearGradient(colors: [Color.purple.opacity(0.18), Color.purple.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.catmullRom)
+                    LineMark(x: .value("Time", pt.timestamp), y: .value("RAM", pt.ramPercent), series: .value("Metric", "RAM"))
+                        .foregroundStyle(.purple)
+                        .lineStyle(StrokeStyle(lineWidth: 2.0))
+                        .interpolationMethod(.catmullRom)
+
+                    LineMark(x: .value("Time", pt.timestamp), y: .value("Disk", pt.diskPercent), series: .value("Metric", "Disk"))
+                        .foregroundStyle(.orange)
+                        .lineStyle(StrokeStyle(lineWidth: 1.8))
+                        .interpolationMethod(.catmullRom)
+                }
+
+                if let pt = hoveredPoint {
+                    RuleMark(x: .value("Selected", pt.timestamp))
+                        .foregroundStyle(Color.white.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    PointMark(x: .value("Selected", pt.timestamp), y: .value("CPU", pt.cpuPercent))
+                        .foregroundStyle(.cyan).symbolSize(36)
+                    PointMark(x: .value("Selected", pt.timestamp), y: .value("RAM", pt.ramPercent))
+                        .foregroundStyle(.purple).symbolSize(36)
+                }
+            }
+            .chartXScale(domain: xDomain)
+            .chartYScale(domain: 0...100)
+            .chartXSelection(value: $hoveredDate)
+            .chartPlotStyle { $0.clipped() }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 6)) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                        .font(.system(size: 9).monospacedDigit())
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: [0, 25, 50, 75, 100]) { val in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        .foregroundStyle(Color.primary.opacity(0.12))
+                    AxisValueLabel {
+                        if let n = val.as(Int.self) {
+                            Text("\(n)%").font(.system(size: 9).monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .frame(height: 175)
+        }
+        .padding(14)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+
+    private func legendDot(_ title: String, _ value: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(value).font(.caption.monospacedDigit().bold()).foregroundStyle(color)
         }
     }
 

@@ -244,6 +244,7 @@ struct ServerDetailView: View {
         }
         .padding(14)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
 
     private func kpiGrid(_ m: ServerMetrics) -> some View {
@@ -347,6 +348,7 @@ struct ServerDetailView: View {
             }
         .padding(14)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
 
     private func disksCard(disks: [DiskVolume], aggregateUsed: UInt64, aggregateTotal: UInt64, aggregatePct: Double) -> some View {
@@ -435,6 +437,7 @@ struct ServerDetailView: View {
         }
         .padding(14)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
 
     private func systemInfoCard(_ sys: SystemInfo) -> some View {
@@ -564,5 +567,6 @@ struct KPIRingCard: View {
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 112)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
 }

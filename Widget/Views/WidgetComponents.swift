@@ -88,6 +88,44 @@ struct MetricRingView: View {
     }
 }
 
+struct ConcentricRingsWidgetView: View {
+    let items: [(label: String, percent: Double, color: Color)]
+    let diameter: CGFloat
+
+    var body: some View {
+        let ringWidth: CGFloat = diameter > 110 ? 7.5 : 6.0
+        let ringGap: CGFloat = 2.5
+
+        ZStack {
+            ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { idx, item in
+                let inset = CGFloat(idx) * (ringWidth + ringGap) + ringWidth / 2
+                Circle()
+                    .inset(by: inset)
+                    .stroke(item.color.opacity(0.18), lineWidth: ringWidth)
+                Circle()
+                    .inset(by: inset)
+                    .trim(from: 0, to: CGFloat(min(max(item.percent, 0), 100) / 100))
+                    .stroke(item.color, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .widgetAccentable()
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: 3) {
+                        Circle().fill(item.color).frame(width: 4.5, height: 4.5)
+                        Text("\(item.label) \(Int(item.percent.rounded()))%")
+                            .font(.system(size: 8, weight: .bold, design: .rounded).monospacedDigit())
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .frame(maxWidth: .infinity)
+    }
+}
+
 struct MiniSparklineView: View {
     let values: [Double]
     let color: Color
@@ -100,7 +138,7 @@ struct MiniSparklineView: View {
                 let range = max(maxV - minV, 1)
                 let stepX = geo.size.width / CGFloat(values.count - 1)
 
-                Path { path in
+                let linePath = Path { path in
                     for (idx, val) in values.enumerated() {
                         let x = CGFloat(idx) * stepX
                         let y = geo.size.height * (1 - CGFloat((val - minV) / range))
@@ -111,8 +149,27 @@ struct MiniSparklineView: View {
                         }
                     }
                 }
-                .stroke(color, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-                .widgetAccentable()
+
+                let areaPath = Path { path in
+                    path.addPath(linePath)
+                    path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height))
+                    path.addLine(to: CGPoint(x: 0, y: geo.size.height))
+                    path.closeSubpath()
+                }
+
+                ZStack {
+                    areaPath
+                        .fill(
+                            LinearGradient(
+                                colors: [color.opacity(0.32), color.opacity(0.02)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    linePath
+                        .stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+                        .widgetAccentable()
+                }
             } else {
                 Capsule().fill(color.opacity(0.25)).frame(height: 3)
                     .frame(maxHeight: .infinity, alignment: .center)
