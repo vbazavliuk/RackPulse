@@ -312,14 +312,27 @@ struct ServerDetailView: View {
     }
 
     private var powerCard: some View {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Spacer(minLength: 0)
+                if let mac = server.macAddress, !mac.isEmpty {
+                    Button {
+                        viewModel.wakeServer(server)
+                    } label: {
+                        Label(L10n.t(.wakeServer, lang: lang), systemImage: "bolt.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 115)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                }
+
                 Button {
                     Task { await viewModel.runPingTest(on: server) }
                 } label: {
                     Label(L10n.t(.pingTest, lang: lang), systemImage: "antenna.radiowaves.left.and.right")
                         .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 120)
+                        .frame(minWidth: 115)
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)

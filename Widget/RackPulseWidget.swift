@@ -179,10 +179,14 @@ struct RackPulseWidgetEntryView: View {
             case .oledBlack:
                 Color.black
             case .amberTerminal:
-                Color(red: 0.08, green: 0.07, blue: 0.05)
+                LinearGradient(
+                    colors: [Color(red: 0.14, green: 0.10, blue: 0.03), Color(red: 0.06, green: 0.04, blue: 0.01)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
             case .obsidianEmerald:
                 LinearGradient(
-                    colors: [Color(red: 0.09, green: 0.11, blue: 0.12), Color(red: 0.06, green: 0.08, blue: 0.09)],
+                    colors: [Color(red: 0.05, green: 0.17, blue: 0.14), Color(red: 0.04, green: 0.07, blue: 0.09)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

@@ -591,10 +591,44 @@ private struct SettingsWidgetPreviewCard: View {
         }
         .padding(12)
         .frame(width: size.dimensions.width, height: size.dimensions.height)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(previewThemeBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.primary.opacity(0.14), lineWidth: 1))
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(previewThemeBorder, lineWidth: 1.2))
+        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+    }
+
+    private var previewThemeBackground: AnyShapeStyle {
+        switch preset.theme {
+        case .obsidianEmerald:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [Color(red: 0.05, green: 0.17, blue: 0.14), Color(red: 0.04, green: 0.07, blue: 0.09)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .oledBlack:
+            return AnyShapeStyle(Color.black)
+        case .amberTerminal:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [Color(red: 0.14, green: 0.10, blue: 0.03), Color(red: 0.06, green: 0.04, blue: 0.01)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .appleNative:
+            return AnyShapeStyle(.regularMaterial)
+        }
+    }
+
+    private var previewThemeBorder: Color {
+        switch preset.theme {
+        case .obsidianEmerald: return Color(red: 0.19, green: 0.84, blue: 0.45).opacity(0.35)
+        case .oledBlack: return Color.white.opacity(0.22)
+        case .amberTerminal: return Color(red: 1.0, green: 0.72, blue: 0.12).opacity(0.45)
+        case .appleNative: return Color.primary.opacity(0.14)
+        }
     }
 
     private func pctVal(_ m: WidgetMetricOption) -> Double? {
@@ -636,7 +670,12 @@ private struct SettingsWidgetPreviewCard: View {
         }
     }
 
-    private func sev(_ p: Double) -> Color { p >= 85 ? .red : p >= 60 ? .orange : .green }
+    private func sev(_ p: Double) -> Color {
+        if preset.theme == .amberTerminal {
+            return p >= 85 ? .red : Color(red: 1.0, green: 0.72, blue: 0.12)
+        }
+        return p >= 85 ? .red : p >= 60 ? .orange : .green
+    }
 
     private func historySeries(for m: WidgetMetricOption) -> [Double]? {
         guard history.count >= 2 else { return nil }
